@@ -1,6 +1,30 @@
-import { Card, Form, Input, Button, Table, Modal, Select, Typography, Row, Col, Statistic, Space, Tabs } from 'antd';
-import { UserAddOutlined, UserOutlined, TeamOutlined, PlusOutlined, EditOutlined, DeleteOutlined, BankOutlined } from '@ant-design/icons';
-import { useState } from 'react';
+import {
+  Card,
+  Form,
+  Input,
+  Button,
+  Table,
+  Modal,
+  Select,
+  Typography,
+  Row,
+  Col,
+  Statistic,
+  Tabs,
+  message,
+  Switch,
+  Avatar,
+} from "antd";
+import {
+  UserAddOutlined,
+  UserOutlined,
+  TeamOutlined,
+  PlusOutlined,
+} from "@ant-design/icons";
+import { useEffect, useState } from "react";
+import AuthServices from "@/services/common/auth/index.service";
+import organization from "@/services/superadmin/organization/index";
+import PROFILE from "@/services/common/profile/index.service";
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -9,237 +33,251 @@ const { TabPane } = Tabs;
 const SuperAdminDashboard = () => {
   const [form] = Form.useForm();
   const [orgForm] = Form.useForm();
+  const [assignForm] = Form.useForm();
+
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isOrgModalVisible, setIsOrgModalVisible] = useState(false);
-  const [editingAdmin, setEditingAdmin] = useState<any>(null);
-  const [editingOrg, setEditingOrg] = useState<any>(null);
+  const [isAssignModalVisible, setIsAssignModalVisible] = useState(false);
 
-  // Mock data for organizations
-  const [organizations, setOrganizations] = useState([
-    {
-      key: '1',
-      id: 'ORG-001',
-      name: 'Health Corp',
-      type: 'Hospital',
-      address: '123 Medical Way, Health City, HC 12345',
-      contactPerson: 'Dr. Michael Smith',
-      phone: '+1 (555) 123-4567',
-      email: 'contact@healthcorp.com',
-      status: 'Active',
-      createdDate: '2024-01-10',
-      userCount: 15,
-    },
-    {
-      key: '2',
-      id: 'ORG-002',
-      name: 'MedCenter',
-      type: 'Clinic',
-      address: '456 Care Avenue, Med City, MC 67890',
-      contactPerson: 'Dr. Sarah Johnson',
-      phone: '+1 (555) 987-6543',
-      email: 'info@medcenter.com',
-      status: 'Active',
-      createdDate: '2024-01-08',
-      userCount: 12,
-    },
-  ]);
+  const [loading, setLoading] = useState(false);
+  const [orgLoading, setOrgLoading] = useState(false);
+  const [mappingLoading, setMappingLoading] = useState(false);
 
-  // Mock data for existing admins
-  const [admins, setAdmins] = useState([
-    {
-      key: '1',
-      id: 'ADM-001',
-      name: 'John Smith',
-      email: 'john.smith@company.com',
-      organizations: ['Health Corp', 'MedCenter'],
-      status: 'Active',
-      createdDate: '2024-01-15',
-    },
-    {
-      key: '2',
-      id: 'ADM-002',
-      name: 'Sarah Johnson',
-      email: 'sarah.johnson@company.com',
-      organizations: ['Regional Hospital'],
-      status: 'Active',
-      createdDate: '2024-01-10',
-    },
-  ]);
+  const [organizations, setOrganizations] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [userMappings, setUserMappings] = useState<any[]>([]);
+   const [activeTab, setActiveTab] = useState<string>("admins");
 
-  const handleCreateAdmin = (values: any) => {
-    const newAdmin = {
-      key: (admins.length + 1).toString(),
-      id: `ADM-${String(admins.length + 1).padStart(3, '0')}`,
-      name: values.name,
-      email: values.email,
-      organizations: values.organizations || [],
-      status: 'Active',
-      createdDate: new Date().toISOString().split('T')[0],
-    };
-    
-    setAdmins([...admins, newAdmin]);
-    setIsModalVisible(false);
-    form.resetFields();
+  // ✅ Fetch organizations
+  const fetchOrganizations = async () => {
+    try {
+      const res = await organization.Organization();
+      if (res?.status === 200 && Array.isArray(res.data)) {
+        setOrganizations(res.data);
+      } else {
+        message.error(res?.data?.message || "Failed to load organizations!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error fetching organizations");
+    }
   };
 
-  const handleEdit = (record: any) => {
-    setEditingAdmin(record);
-    form.setFieldsValue(record);
-    setIsModalVisible(true);
+  // ✅ Fetch users
+  const fetchUsers = async () => {
+    try {
+      const res = await PROFILE.GetAllUsers();
+      if (res?.status === 200 && Array.isArray(res.data)) {
+        // Normalize user upload permission key
+        setUsers(
+          res.data.map((user) => ({
+            ...user,
+            isUploadAllowed:
+              user.canUpload ?? user.isUploadAllowed ?? false,
+          }))
+        );
+      } else {
+        message.error(res?.data?.message || "Failed to load users!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error fetching users");
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setAdmins(admins.filter(admin => admin.id !== id));
+  // ✅ Fetch user mappings
+  const fetchUserMappings = async () => {
+    setMappingLoading(true);
+    try {
+      const res = await organization.UserMappingList();
+      if (res?.status === 200 && Array.isArray(res.data)) {
+        setUserMappings(
+          res.data.map((m) => ({
+            ...m,
+            isUploadAllowed: m.isUploadAllowed ?? false,
+          }))
+        );
+      } else {
+        message.error(res?.message || "Failed to load user mappings!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error fetching user mappings");
+    } finally {
+      setMappingLoading(false);
+    }
   };
 
-  const handleCreateOrganization = (values: any) => {
-    const newOrg = {
-      key: (organizations.length + 1).toString(),
-      id: `ORG-${String(organizations.length + 1).padStart(3, '0')}`,
-      name: values.name,
-      type: values.type,
-      address: values.address,
-      contactPerson: values.contactPerson,
-      phone: values.phone,
-      email: values.email,
-      status: 'Active',
-      createdDate: new Date().toISOString().split('T')[0],
-      userCount: 0,
-    };
-    
-    setOrganizations([...organizations, newOrg]);
-    setIsOrgModalVisible(false);
-    orgForm.resetFields();
+  useEffect(() => {
+    fetchOrganizations();
+    fetchUsers();
+    fetchUserMappings();
+  }, []);
+
+   const handleTabChange = (key: string) => {
+    setActiveTab(key);
+    if (key === "userMapping") fetchUserMappings();
+  };
+  // ✅ Create Admin
+  const handleCreateAdmin = async (values: any) => {
+    setLoading(true);
+    try {
+      const res = await AuthServices.Register({
+        bodyData: {
+          firstName: values.firstName,
+          lastName: values.lastName,
+          email: values.email,
+          PhoneNumber: values.PhoneNumber,
+          password: values.password,
+          organizationIds: values.organizations,
+        },
+      });
+
+      if (res?.status === 200) {
+        message.success(res?.message || "Admin created successfully!");
+        fetchUsers();
+        setIsModalVisible(false);
+        form.resetFields();
+      } else {
+        message.error(res?.message || "Failed to create admin!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Something went wrong!");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleEditOrganization = (record: any) => {
-    setEditingOrg(record);
-    orgForm.setFieldsValue(record);
-    setIsOrgModalVisible(true);
+  // ✅ Create Organization
+  const handleCreateOrganization = async (values: any) => {
+    setOrgLoading(true);
+    try {
+      const res = await organization.AddOrganization({
+        bodyData: {
+          name: values.name,
+          description: values.description,
+        },
+      });
+
+      if (res?.status === 200 || res?.status === 201) {
+        message.success(res?.message || "Organization created successfully!");
+        await fetchOrganizations();
+        setIsOrgModalVisible(false);
+        orgForm.resetFields();
+      } else {
+        message.error(res?.message || "Failed to create organization!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error creating organization!");
+    } finally {
+      setOrgLoading(false);
+    }
   };
 
-  const handleDeleteOrganization = (id: string) => {
-    setOrganizations(organizations.filter(org => org.id !== id));
+  // ✅ Assign Organization API
+  const handleAssignOrg = async (values: any) => {
+    try {
+      const res = await organization.AssignOrganization({
+        bodyData: {
+          userId: values.userId,
+          organizationId: values.organizationId,
+          canUpload: values.isUploadAllowed, // ✅ send correct key for user
+        },
+      });
+
+      if (res?.status === 200 || res?.status === 201) {
+        message.success("Organization assigned successfully!");
+        setIsAssignModalVisible(false);
+        assignForm.resetFields();
+        await fetchUserMappings();
+      } else {
+        message.error(res?.message || "Failed to assign organization!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error assigning organization!");
+    }
   };
 
-  const organizationColumns = [
-    {
-      title: 'Org ID',
-      dataIndex: 'id',
-      key: 'id',
-    },
-    {
-      title: 'Organization Name',
-      dataIndex: 'name',
-      key: 'name',
-    },
-    {
-      title: 'Type',
-      dataIndex: 'type',
-      key: 'type',
-    },
-    {
-      title: 'Contact Person',
-      dataIndex: 'contactPerson',
-      key: 'contactPerson',
-    },
-    {
-      title: 'Phone',
-      dataIndex: 'phone',
-      key: 'phone',
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <span className={status === 'Active' ? 'text-success' : 'text-warning'}>
-          {status}
-        </span>
-      ),
-    },
-    {
-      title: 'Users',
-      dataIndex: 'userCount',
-      key: 'userCount',
-    },
-    {
-      title: 'Actions',
-      key: 'actions',
-      render: (_, record: any) => (
-        <Space>
-          <Button 
-            type="text" 
-            icon={<EditOutlined />} 
-            onClick={() => handleEditOrganization(record)}
-            className="text-primary hover:text-primary-dark"
-          />
-          <Button 
-            type="text" 
-            icon={<DeleteOutlined />} 
-            danger
-            onClick={() => handleDeleteOrganization(record.id)}
-          />
-        </Space>
-      ),
-    },
-  ];
+  // ✅ Toggle user upload permission (Users Management table)
+  const handleUserUploadToggle = async (checked: boolean, record: any) => {
+    try {
+      const res = await organization.UploadAccess({
+        bodyData: {
+          userId: record.id,
+          canUpload: checked,
+        },
+      });
 
-  const adminColumns = [
+      if (res?.status === 200) {
+        message.success("Upload permission updated successfully!");
+        setUsers((prev) =>
+          prev.map((user) =>
+            user.id === record.id ? { ...user, isUploadAllowed: checked } : user
+          )
+        );
+      } else {
+        message.error(res?.data?.message || "Failed to update permission!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error updating permission!");
+    }
+  };
+
+  // ✅ Toggle mapping permission (User Mapping table)
+  const handleMappingPermissionToggle = async (checked: boolean, record: any) => {
+    try {
+      const res = await organization.UpdateOrganization({
+        bodyData: {
+          mappingId: record.mappingId,
+          isUploadAllowed: checked,
+        },
+      });
+
+      if (res?.status === 200) {
+        message.success("Mapping permission updated successfully!");
+        setUserMappings((prev) =>
+          prev.map((item) =>
+            item.mappingId === record.mappingId
+              ? { ...item, isUploadAllowed: checked }
+              : item
+          )
+        );
+      } else {
+        message.error(res?.data?.message || "Failed to update mapping permission!");
+      }
+    } catch (error: any) {
+      message.error(error?.response?.data?.message || "Error updating mapping permission!");
+    }
+  };
+
+  const formatDateTime = (dateString: string | null) => {
+    if (!dateString) return "—";
+    const date = new Date(dateString);
+    return `${date.toISOString().split("T")[0]} ${date
+      .toISOString()
+      .split("T")[1]
+      .slice(0, 5)}`;
+  };
+
+  const userMappingColumns = [
     {
-      title: 'Admin ID',
-      dataIndex: 'id',
-      key: 'id',
+      title: "User Name",
+      dataIndex: ["users", "userName"],
+      key: "userName",
     },
     {
-      title: 'Name',
-      dataIndex: 'name',
-      key: 'name',
+      title: "Organization Name",
+      dataIndex: "orgName",
+      key: "orgName",
     },
     {
-      title: 'Email',
-      dataIndex: 'email',
-      key: 'email',
-    },
-    {
-      title: 'Organizations',
-      dataIndex: 'organizations',
-      key: 'organizations',
-      render: (orgs: string[]) => orgs.join(', '),
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <span className={status === 'Active' ? 'text-success' : 'text-warning'}>
-          {status}
-        </span>
-      ),
-    },
-    {
-      title: 'Created Date',
-      dataIndex: 'createdDate',
-      key: 'createdDate',
-    },
-    {
-      title: 'Actions',
-      key: 'actions',
-      render: (_, record: any) => (
-        <Space>
-          <Button 
-            type="text" 
-            icon={<EditOutlined />} 
-            onClick={() => handleEdit(record)}
-            className="text-primary hover:text-primary-dark"
-          />
-          <Button 
-            type="text" 
-            icon={<DeleteOutlined />} 
-            danger
-            onClick={() => handleDelete(record.id)}
-          />
-        </Space>
+      title: "Upload Allowed",
+      dataIndex: "isUploadAllowed",
+      key: "isUploadAllowed",
+      render: (value: boolean, record: any) => (
+        <Switch
+          checked={value}
+          onChange={(checked) => handleMappingPermissionToggle(checked, record)}
+          checkedChildren="Allowed"
+          unCheckedChildren="Not Allowed"
+        />
       ),
     },
   ];
@@ -248,304 +286,314 @@ const SuperAdminDashboard = () => {
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-gradient-to-r from-primary/10 to-accent/10 p-6 rounded-lg">
-        <Title level={2} className="text-foreground mb-2">SuperAdmin Dashboard</Title>
+        <Title level={2}>SuperAdmin Dashboard</Title>
         <Text type="secondary">Manage administrators and system access</Text>
       </div>
 
-      {/* Key Metrics */}
+      {/* Metrics */}
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={8}>
-          <Card className="text-center bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20">
+          <Card>
             <Statistic
-              title="Total Admins"
-              value={admins.length}
-              valueStyle={{ color: '#1E90FF' }}
+              title="Total Users"
+              value={users.length}
+              valueStyle={{ color: "#1E90FF" }}
               prefix={<UserOutlined />}
             />
           </Card>
         </Col>
         <Col xs={24} sm={8}>
-          <Card className="text-center bg-gradient-to-br from-success/5 to-success/10 border border-success/20">
-            <Statistic
-              title="Active Admins"
-              value={admins.filter(admin => admin.status === 'Active').length}
-              valueStyle={{ color: 'hsl(var(--success))' }}
-              prefix={<TeamOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card className="text-center bg-gradient-to-br from-accent/5 to-accent/10 border border-accent/20">
+          <Card>
             <Statistic
               title="Organizations"
-              value={new Set(admins.flatMap(admin => admin.organizations)).size}
-              valueStyle={{ color: 'hsl(var(--accent))' }}
+              value={organizations.length}
+              valueStyle={{ color: "purple" }}
               prefix={<TeamOutlined />}
             />
           </Card>
         </Col>
       </Row>
 
-      {/* Management Tabs */}
+      {/* Tabs */}
       <Card className="shadow-lg">
-        <Tabs defaultActiveKey="organizations" size="large">
-          <TabPane tab="Organization Management" key="organizations">
+        <Tabs defaultActiveKey="admins" size="large" onChange={handleTabChange}>
+           {/* Users Management */}
+          <TabPane tab="Users Management" key="admins">
             <div className="mb-4 flex justify-between items-center">
-              <Title level={4} className="mb-0">Manage Organizations</Title>
-              <Button 
-                type="primary" 
-                icon={<PlusOutlined />}
-                onClick={() => setIsOrgModalVisible(true)}
-                className="bg-primary hover:bg-primary-dark"
-              >
-                Create Organization
-              </Button>
-            </div>
-            <Table
-              columns={organizationColumns}
-              dataSource={organizations}
-              pagination={{ pageSize: 10 }}
-              scroll={{ x: 1000 }}
-            />
-          </TabPane>
-
-          <TabPane tab="Admin Management" key="admins">
-            <div className="mb-4 flex justify-between items-center">
-              <Title level={4} className="mb-0">Manage Admins</Title>
-              <Button 
-                type="primary" 
-                icon={<PlusOutlined />}
+              <Title level={4}>Manage Admins</Title>
+              <Button
+                type="primary"
+                icon={<UserAddOutlined />}
                 onClick={() => setIsModalVisible(true)}
-                className="bg-primary hover:bg-primary-dark"
               >
                 Create New Admin
               </Button>
             </div>
             <Table
-              columns={adminColumns}
-              dataSource={admins}
-              pagination={{ pageSize: 10 }}
-              scroll={{ x: 800 }}
+              dataSource={users}
+              columns={[
+                {
+                  title: "",
+                  key: "avatarUrl",
+                  render: (record) => (
+                    <Avatar
+                      size={40}
+                      src={record.avatarUrl || undefined}
+                      icon={<UserOutlined />}   
+                    />
+                  ),
+                },
+
+                {
+                  title: "Name",
+                  key: "name",
+                  render: (record) => `${record.firstName} ${record.lastName}`,
+                },
+                { title: "Email", dataIndex: "emailAddress", key: "emailAddress" },
+                { title: "Role", dataIndex: "role", key: "role" },
+                { title: "Phone Number", dataIndex: "phoneNumber", key: "phoneNumber" },
+                {
+                  title: "Created Date",
+                  dataIndex: "createdAt",
+                  key: "createdAt",
+                  render: (date: string) => formatDateTime(date),
+                },
+                {
+                  title: "Last Login",
+                  dataIndex: "lastLogin",
+                  key: "lastLogin",
+                  render: (date: string | null) => formatDateTime(date),
+                },
+                {
+                  title: "Upload Allowed",
+                  dataIndex: "isUploadAllowed",
+                  key: "isUploadAllowed",
+                  render: (value: boolean, record: any) => (
+                    <Switch
+                      checked={value}
+                      onChange={(checked) => handleUserUploadToggle(checked, record)}
+                      checkedChildren="Allowed"
+                      unCheckedChildren="Not Allowed"
+                    />
+                  ),
+                },
+              ]}
+              pagination={{ pageSize: 7 }}
+              rowKey="id"
+            />
+          </TabPane>
+          {/* Organization Management */}
+          <TabPane tab="Organization Management" key="organizations">
+            <div className="mb-4 flex justify-between items-center">
+              <Title level={4}>Manage Organizations</Title>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setIsOrgModalVisible(true)}
+              >
+                Create New Organization
+              </Button>
+            </div>
+            <Table
+              dataSource={organizations}
+              columns={[
+                { title: "Organization Name", dataIndex: "name", key: "name" },
+                { title: "Description", dataIndex: "description", key: "description" },
+                {
+                  title: "Created Date",
+                  dataIndex: "createdAt",
+                  key: "createdAt",
+                  render: (date: string) => new Date(date).toISOString().split("T")[0],
+                },
+              ]}
+              pagination={{ pageSize: 7 }}
+              rowKey="id"
+            />
+          </TabPane>
+          {/* User Mapping */}
+          <TabPane tab="User Mapping Management" key="userMapping">
+            <div className="mb-4 flex justify-between items-center">
+              <Title level={4}>Organization ↔ User Mapping</Title>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setIsAssignModalVisible(true)}
+              >
+                Assign Organization
+              </Button>
+            </div>
+            <Table
+              dataSource={userMappings}
+              columns={userMappingColumns}
+              loading={mappingLoading}
+              pagination={{ pageSize: 7 }}
+              rowKey="mappingId"
             />
           </TabPane>
         </Tabs>
       </Card>
 
-      {/* Create/Edit Admin Modal */}
+      {/* Create Admin Modal */}
       <Modal
-        title={editingAdmin ? "Edit Admin" : "Create New Admin"}
+        title="Create New Admin"
         open={isModalVisible}
         onCancel={() => {
           setIsModalVisible(false);
-          setEditingAdmin(null);
           form.resetFields();
         }}
         footer={null}
-        className="top-6"
       >
-        <div className="p-4">
-          <Form
-            form={form}
-            layout="vertical"
-            onFinish={handleCreateAdmin}
-            className="space-y-4"
+        <Form form={form} layout="vertical" onFinish={handleCreateAdmin}>
+          <Form.Item
+            name="firstName"
+            label="First Name"
+            rules={[{ required: true, message: "Please enter first name!" }]}
           >
-            <Form.Item
-              name="name"
-              label="Full Name"
-              rules={[{ required: true, message: 'Please enter admin name!' }]}
-            >
-              <Input 
-                prefix={<UserOutlined />} 
-                placeholder="Enter full name"
-                size="large"
-              />
-            </Form.Item>
+            <Input placeholder="Enter first name" />
+          </Form.Item>
+          <Form.Item
+            name="lastName"
+            label="Last Name"
+            rules={[{ required: true, message: "Please enter last name!" }]}
+          >
+            <Input placeholder="Enter last name" />
+          </Form.Item>
+          <Form.Item
+            name="email"
+            label="Email"
+            rules={[{ required: true, message: "Please enter valid email!" }]}
+          >
+            <Input placeholder="Enter email" />
+          </Form.Item>
+          <Form.Item
+            name="PhoneNumber"
+            label="Phone Number"
+            rules={[
+              { required: true, message: "Please enter phone number!" },
+              {
+                pattern: /^(\+?\d{10,15})$/,
+                message: "Please enter a valid phone number (e.g. +911234567890 or 1234567890)!",
+              },
+            ]}
+          >
+            <Input placeholder="Enter phone number" />
+          </Form.Item>
 
-            <Form.Item
-              name="email"
-              label="Email Address"
-              rules={[
-                { required: true, message: 'Please enter email!' },
-                { type: 'email', message: 'Please enter valid email!' }
-              ]}
-            >
-              <Input 
-                placeholder="Enter email address"
-                size="large"
-              />
-            </Form.Item>
+          <Form.Item
+            name="password"
+            label="Password"
+            rules={[{ required: true, message: "Please enter password!" }]}
+          >
+            <Input.Password placeholder="Enter password" />
+          </Form.Item>
+          <Form.Item name="organizations" label="Assign Organizations">
+            <Select mode="multiple" placeholder="Select organizations">
+              {organizations.map((org) => (
+                <Option key={org.id} value={org.id}>
+                  {org.name}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
 
-            <Form.Item
-              name="organizations"
-              label="Assign Organizations"
-            >
-              <Select
-                mode="multiple"
-                placeholder="Select organizations"
-                size="large"
-              >
-                {organizations.map(org => (
-                  <Option key={org.id} value={org.name}>{org.name}</Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            <Form.Item className="mb-0">
-              <div className="flex justify-end space-x-3 pt-4">
-                <Button 
-                  onClick={() => {
-                    setIsModalVisible(false);
-                    setEditingAdmin(null);
-                    form.resetFields();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="primary" 
-                  htmlType="submit"
-                  icon={<UserAddOutlined />}
-                  className="bg-primary hover:bg-primary-dark"
-                >
-                  {editingAdmin ? 'Update Admin' : 'Create Admin'}
-                </Button>
-              </div>
-            </Form.Item>
-          </Form>
-        </div>
+          <div className="flex justify-end gap-3">
+            <Button onClick={() => setIsModalVisible(false)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={loading}>
+              Create
+            </Button>
+          </div>
+        </Form>
       </Modal>
 
-      {/* Create/Edit Organization Modal */}
+      {/* Create Organization Modal */}
       <Modal
-        title={editingOrg ? "Edit Organization" : "Create New Organization"}
+        title="Create New Organization"
         open={isOrgModalVisible}
         onCancel={() => {
           setIsOrgModalVisible(false);
-          setEditingOrg(null);
           orgForm.resetFields();
         }}
         footer={null}
-        width={700}
-        className="top-6"
       >
-        <div className="p-4">
-          <Form
-            form={orgForm}
-            layout="vertical"
-            onFinish={handleCreateOrganization}
-            className="space-y-4"
+        <Form form={orgForm} layout="vertical" onFinish={handleCreateOrganization}>
+          <Form.Item
+            name="name"
+            label="Organization Name"
+            rules={[{ required: true, message: "Please enter organization name!" }]}
           >
-            <Row gutter={[16, 16]}>
-              <Col xs={24} lg={12}>
-                <Form.Item
-                  name="name"
-                  label="Organization Name"
-                  rules={[{ required: true, message: 'Please enter organization name!' }]}
-                >
-                  <Input 
-                    prefix={<BankOutlined />} 
-                    placeholder="Enter organization name"
-                    size="large"
-                  />
-                </Form.Item>
-              </Col>
-              <Col xs={24} lg={12}>
-                <Form.Item
-                  name="type"
-                  label="Organization Type"
-                  rules={[{ required: true, message: 'Please select organization type!' }]}
-                >
-                  <Select
-                    placeholder="Select type"
-                    size="large"
-                  >
-                    <Option value="Hospital">Hospital</Option>
-                    <Option value="Clinic">Clinic</Option>
-                    <Option value="Medical Center">Medical Center</Option>
-                    <Option value="Healthcare Network">Healthcare Network</Option>
-                  </Select>
-                </Form.Item>
-              </Col>
-            </Row>
+            <Input placeholder="Enter organization name" />
+          </Form.Item>
+          <Form.Item
+            name="description"
+            label="Description"
+            rules={[{ required: true, message: "Please enter description!" }]}
+          >
+            <Input.TextArea rows={3} placeholder="Enter organization description" />
+          </Form.Item>
 
-            <Form.Item
-              name="address"
-              label="Address"
-              rules={[{ required: true, message: 'Please enter address!' }]}
-            >
-              <Input.TextArea 
-                placeholder="Enter full address"
-                rows={2}
-                size="large"
-              />
-            </Form.Item>
+          <div className="flex justify-end gap-3">
+            <Button onClick={() => setIsOrgModalVisible(false)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={orgLoading}>
+              Create
+            </Button>
+          </div>
+        </Form>
+      </Modal>
 
-            <Row gutter={[16, 16]}>
-              <Col xs={24} lg={12}>
-                <Form.Item
-                  name="contactPerson"
-                  label="Contact Person"
-                  rules={[{ required: true, message: 'Please enter contact person!' }]}
-                >
-                  <Input 
-                    prefix={<UserOutlined />} 
-                    placeholder="Enter contact person name"
-                    size="large"
-                  />
-                </Form.Item>
-              </Col>
-              <Col xs={24} lg={12}>
-                <Form.Item
-                  name="phone"
-                  label="Phone Number"
-                  rules={[{ required: true, message: 'Please enter phone number!' }]}
-                >
-                  <Input 
-                    placeholder="Enter phone number"
-                    size="large"
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
+      {/* Assign Organization Modal */}
+      <Modal
+        title="Assign Organization to User"
+        open={isAssignModalVisible}
+        onCancel={() => {
+          setIsAssignModalVisible(false);
+          assignForm.resetFields();
+        }}
+        footer={null}
+      >
+        <Form form={assignForm} layout="vertical" onFinish={handleAssignOrg}>
+          <Form.Item
+            name="organizationId"
+            label="Select Organization"
+            rules={[{ required: true, message: "Please select an organization!" }]}
+          >
+            <Select placeholder="Select one organization" size="large">
+              {organizations.map((org) => (
+                <Option key={org.id} value={org.id}>
+                  {org.name}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
 
-            <Form.Item
-              name="email"
-              label="Email Address"
-              rules={[
-                { required: true, message: 'Please enter email!' },
-                { type: 'email', message: 'Please enter valid email!' }
-              ]}
-            >
-              <Input 
-                placeholder="Enter email address"
-                size="large"
-              />
-            </Form.Item>
+          <Form.Item
+            name="userId"
+            label="Select User"
+            rules={[{ required: true, message: "Please select a user!" }]}
+          >
+            <Select placeholder="Select user" size="large">
+              {users.map((user) => (
+                <Option key={user.id} value={user.id}>
+                  {user.firstName} {user.lastName}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
 
-            <Form.Item className="mb-0">
-              <div className="flex justify-end space-x-3 pt-4">
-                <Button 
-                  onClick={() => {
-                    setIsOrgModalVisible(false);
-                    setEditingOrg(null);
-                    orgForm.resetFields();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button 
-                  type="primary" 
-                  htmlType="submit"
-                  icon={<BankOutlined />}
-                  className="bg-primary hover:bg-primary-dark"
-                >
-                  {editingOrg ? 'Update Organization' : 'Create Organization'}
-                </Button>
-              </div>
-            </Form.Item>
-          </Form>
-        </div>
+          <Form.Item
+            name="isUploadAllowed"
+            label="Upload Permission"
+            valuePropName="checked"
+          >
+            <Switch checkedChildren="Allowed" unCheckedChildren="Not Allowed" />
+          </Form.Item>
+
+          <div className="flex justify-end space-x-3 pt-4">
+            <Button onClick={() => setIsAssignModalVisible(false)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" icon={<PlusOutlined />}>
+              Assign
+            </Button>
+          </div>
+        </Form>
       </Modal>
     </div>
   );

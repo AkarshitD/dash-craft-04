@@ -5,4 +5,10 @@ const config = {
     NODE_ENV: "Development",
 
 }
+
+export const localkeys ={
+    access:"accessToken",
+    refresh:"refreshToken"
+}
+
 export default config

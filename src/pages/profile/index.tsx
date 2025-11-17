@@ -5,7 +5,6 @@ import {
   UserOutlined,
   MailOutlined,
   PhoneOutlined,
-  BankOutlined,
   CameraOutlined
 } from '@ant-design/icons';
 import { useState, useEffect } from 'react';
@@ -16,25 +15,27 @@ const Profile = () => {
   const [form] = Form.useForm();
   const [passwordForm] = Form.useForm();
   const [loading, setLoading] = useState(false);
-  const { currentUser } = useRole();
   const [messageApi, contextHolder] = message.useMessage();
   const [profileData, setProfileData] = useState<any>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
 
-  // Fetch profile on mount (concise async)
+  const { currentUser, updateCurrentUser } = useRole();
+
+  // Fetch profile data on mount
   useEffect(() => {
     (async () => {
       try {
         const res = await ProfileServices.GetProfile();
         if (res?.status === 200) {
           setProfileData(res.data);
+          setAvatarPreview(res.data.avatarUrl);
+
           form.setFieldsValue({
             firstName: res.data.firstName,
             lastName: res.data.lastName,
             email: res.data.emailAddress,
-            phone: res.data.phone || '',
+            phone: res.data.phoneNumber || '',
             role: res.data.role,
-            // organization: res.data.organization || '',
-            // department: res.data.department || '',
           });
         } else {
           messageApi.error(res?.message || 'Failed to fetch profile');
@@ -45,25 +46,46 @@ const Profile = () => {
     })();
   }, []);
 
-  // Update profile
+  // --- Update Profile API ---
   const onFinish = async (values: any) => {
     setLoading(true);
     try {
-      console.log('Profile update:', values);
-      // Call update profile API here if needed
-      messageApi.success('Profile updated successfully!');
+      const formData = new FormData();
+      formData.append("PhoneNumber", values.phone || "");
+
+      if (values.profilePicture) {
+        formData.append("ProfilePicture", values.profilePicture);
+      }
+
+      const res = await ProfileServices.UpdateProfile({ bodyData: formData });
+
+      if (res?.status === 200) {
+        messageApi.success(res?.message || "Profile updated successfully!");
+
+        setProfileData(res.data);
+        setAvatarPreview(res.data.avatarUrl);
+
+        // update global RoleContext
+        updateCurrentUser({
+          avatarUrl: res.data.avatarUrl,
+          phoneNumber: res.data.phoneNumber
+        });
+      } else {
+        messageApi.error(res?.message || "Failed to update profile");
+      }
     } catch (err: any) {
-      messageApi.error(err?.response?.data?.message || 'Failed to update profile');
+      messageApi.error(err?.response?.data?.message || "Failed to update profile");
     } finally {
       setLoading(false);
     }
   };
 
-  // Change password
+  // --- Change Password ---
   const onPasswordChange = async (values: any) => {
     setLoading(true);
     try {
       const { confirmPassword, ...bodyData } = values;
+
       const payloadData = {
         currentPassword: bodyData.currentPassword,
         newPassword: bodyData.newPassword,
@@ -72,12 +94,12 @@ const Profile = () => {
       const res = await AuthServices.ChangePassword({ bodyData: payloadData });
 
       if (res?.status === 200) {
-        messageApi.success(res?.message || 'Password updated successfully!');
+        messageApi.success(res?.message || "Password updated successfully!");
         passwordForm.resetFields();
       } else if (res?.status === 400) {
-        messageApi.error(res?.message || 'Invalid current password!');
+        messageApi.error(res?.message || "Invalid current password!");
       } else {
-        messageApi.warning(res?.message || 'Something went wrong, please try again.');
+        messageApi.warning(res?.message || "Something went wrong, please try again.");
       }
     } catch (err: any) {
       messageApi.error(err?.response?.data?.message || 'Failed to update password');
@@ -86,13 +108,14 @@ const Profile = () => {
     }
   };
 
-  // Avatar upload props
+  // --- Avatar Upload Config ---
   const uploadProps = {
     name: 'avatar',
     listType: 'picture-card' as const,
     showUploadList: false,
     beforeUpload: (file: any) => {
-      console.log('Upload avatar:', file);
+      form.setFieldValue("profilePicture", file);
+      setAvatarPreview(URL.createObjectURL(file));
       return false;
     },
   };
@@ -108,13 +131,15 @@ const Profile = () => {
               <div className="mb-4">
                 <Avatar
                   size={120}
-                  src={profileData?.avatarUrl || undefined}
+                  src={avatarPreview || undefined}
                   icon={<UserOutlined />}
                 />
               </div>
+
               <Upload {...uploadProps}>
                 <Button icon={<CameraOutlined />}>Change Avatar</Button>
               </Upload>
+
               <div className="mt-4 space-y-2">
                 <h3 className="text-lg font-semibold">{profileData?.firstName} {profileData?.lastName}</h3>
                 <p className="text-muted-foreground">{profileData?.role}</p>
@@ -130,38 +155,27 @@ const Profile = () => {
                 layout="vertical"
                 onFinish={onFinish}
               >
+                <Form.Item name="profilePicture" hidden>
+                  <Input type="hidden" />
+                </Form.Item>
+
                 <Row gutter={[16, 0]}>
                   <Col xs={24} sm={12}>
-                    <Form.Item
-                      name="firstName"
-                      label="First Name"
-                      rules={[{ required: true, message: 'Please input your first name!' }]}
-                    >
-                      <Input prefix={<UserOutlined />} />
+                    <Form.Item name="firstName" label="First Name">
+                      <Input prefix={<UserOutlined />} disabled />
                     </Form.Item>
                   </Col>
+
                   <Col xs={24} sm={12}>
-                    <Form.Item
-                      name="lastName"
-                      label="Last Name"
-                      rules={[{ required: true, message: 'Please input your last name!' }]}
-                    >
-                      <Input prefix={<UserOutlined />} />
+                    <Form.Item name="lastName" label="Last Name">
+                      <Input prefix={<UserOutlined />} disabled />
                     </Form.Item>
                   </Col>
                 </Row>
 
-                <Form.Item
-                  name="email"
-                  label="Email Address"
-                  rules={[
-                    { required: true, message: 'Email is required!' },
-                    { type: 'email', message: 'Please enter a valid email!' }
-                  ]}
-                >
+                <Form.Item name="email" label="Email Address">
                   <Input prefix={<MailOutlined />} disabled />
                 </Form.Item>
-
 
                 <Row gutter={[16, 0]}>
                   <Col xs={24} sm={12}>
@@ -170,32 +184,32 @@ const Profile = () => {
                     </Form.Item>
                   </Col>
                   <Col xs={24} sm={12}>
-                    <Form.Item
-                      name="phone"
-                      label="Phone Number"
-                      rules={[{ required: false }]}
-                    >
+                    <Form.Item name="phone" label="Phone Number">
                       <Input prefix={<PhoneOutlined />} />
                     </Form.Item>
                   </Col>
                 </Row>
-
-                <Form.Item>
+                <Form.Item style={{ textAlign: "right" }}>
                   <Button type="primary" htmlType="submit" size="large" loading={loading}>
                     Update Profile
                   </Button>
                 </Form.Item>
+
               </Form>
             </Card>
           </Col>
         </Row>
       ),
     },
+
+    // -------- CHANGE PASSWORD TAB --------
     {
       key: 'changePassword',
       label: 'Change Password',
       children: (
         <Row gutter={[24, 24]}>
+
+          {/* Change Password Card */}
           <Col xs={24} lg={12}>
             <Card title="Change Password">
               <Form
@@ -210,6 +224,7 @@ const Profile = () => {
                 >
                   <Input.Password />
                 </Form.Item>
+
                 <Form.Item
                   name="newPassword"
                   label="New Password"
@@ -217,6 +232,7 @@ const Profile = () => {
                 >
                   <Input.Password />
                 </Form.Item>
+
                 <Form.Item
                   name="confirmPassword"
                   label="Confirm Password"
@@ -235,8 +251,7 @@ const Profile = () => {
                 >
                   <Input.Password />
                 </Form.Item>
-
-                <Form.Item>
+                <Form.Item style={{ textAlign: "right" }}>
                   <Button type="primary" htmlType="submit" size="large" loading={loading}>
                     Update Password
                   </Button>
@@ -245,9 +260,11 @@ const Profile = () => {
             </Card>
           </Col>
 
+          {/* NEW — SECURITY SETTINGS CARD */}
           <Col xs={24} lg={12}>
             <Card title="Security Settings">
               <div className="space-y-4">
+
                 <div className="flex justify-between items-center">
                   <div>
                     <div className="font-medium">Two-Factor Authentication</div>
@@ -277,9 +294,11 @@ const Profile = () => {
                   </div>
                   <Button size="small">30 minutes</Button>
                 </div>
+
               </div>
             </Card>
           </Col>
+
         </Row>
       ),
     },

@@ -12,7 +12,7 @@ const UserServices = {
     GetUsers: async ({queryParams} : {queryParams: QueryParams}) => {
         try {
             const payload = {
-                ...USER.GET_ALL_USER,
+                ...USER.GET_ALL_USERS,
                 queryParams
             };
             const res = await APIrequest(payload);

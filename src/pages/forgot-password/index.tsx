@@ -23,7 +23,7 @@ const ForgotPassword = () => {
        if(res?.status==400){
      message.error(res?.message)
     }
-      // setEmailSent(true);
+       setEmailSent(true);
     } catch (error: any) {
       message.error(
         error?.response?.data?.message || "Failed to send reset instructions."

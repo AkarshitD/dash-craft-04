@@ -9,9 +9,9 @@ const AUTH = defineAPIConfig({
         method: "POST"
     },
     REGISTER: {
-        url: "api/Auth/register/",
+        url: "api/Auth/register-user/",
         method: "POST"
-    }, 
+    },
     FORGOT_PASSWORD: {
         url: "api/Auth/forgot-password/",
         method: "POST"
@@ -20,19 +20,20 @@ const AUTH = defineAPIConfig({
         url: "/api/Auth/verify-otp/",
         method: "POST"
     },
-    CHANGE_PASSWORD:{
+    CHANGE_PASSWORD: {
         url: `api/Auth/change-password/`,
         method: "POST"
     },
-    RESET_PASSWORD: (userId: number) =>  ({
+    RESET_PASSWORD: (userId: number) => ({
         url: `auth/api/Auth/reset-password/${userId}`,
         method: "POST"
     }),
-    LOGOUT: () =>  ({
-        url :`auth/api/Auth/logout`,
+    LOGOUT: () => ({
+        url: `api/Auth/logout`,
         method: 'POST'
     }),
-    RESEND_OTP : {
+
+    RESEND_OTP: {
         url: 'auth/api/Auth/resendOTP',
         method: "POST"
     }

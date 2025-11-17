@@ -1,28 +1,52 @@
-import { Card, Select, Button, Typography, Space } from 'antd';
+import { Card, Select, Button, Typography, Space, message, Spin } from 'antd';
 import { BankOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import organization from "@/services/superadmin/organization/index";
 
 const { Title, Text } = Typography;
 const { Option } = Select;
 
 const OrganizationSelection = () => {
   const navigate = useNavigate();
-  const [selectedOrg, setSelectedOrg] = useState<string>();
+  const [selectedOrgId, setSelectedOrgId] = useState<string>();
+  const [organizations, setOrganizations] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const organizations = [
-    { id: 'mercy-health', name: 'Mercy Health System', type: 'Hospital Network' },
-    { id: 'cleveland-clinic', name: 'Cleveland Clinic', type: 'Medical Center' },
-    { id: 'kaiser-permanente', name: 'Kaiser Permanente', type: 'HMO' },
-    { id: 'mayo-clinic', name: 'Mayo Clinic', type: 'Medical Center' },
-    { id: 'johns-hopkins', name: 'Johns Hopkins Medicine', type: 'Academic Medical Center' },
-    { id: 'blue-cross', name: 'Blue Cross Blue Shield', type: 'Insurance Provider' },
-  ];
+  // ✅ Fetch organizations
+  const fetchOrganizations = async () => {
+    try {
+      setLoading(true);
+      const res = await organization.Organization();
 
+      if (res?.status === 200 && Array.isArray(res.data)) {
+        setOrganizations(res.data);
+      } else {
+        message.error(res?.data?.message || 'Failed to load organizations!');
+      }
+    } catch (error: any) {
+      console.error('Error fetching organizations:', error);
+      message.error(error?.response?.data?.message || 'Error fetching organizations');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrganizations();
+  }, []);
+
+  // ✅ Save selected org and navigate
   const handleContinue = () => {
-    if (selectedOrg) {
-      console.log('Selected organization:', selectedOrg);
-      navigate('/');
+    if (selectedOrgId) {
+      const selectedOrg = organizations.find(org => org.id === selectedOrgId);
+      localStorage.setItem('selectedOrganizationId', selectedOrgId);
+      localStorage.setItem('selectedOrganization', JSON.stringify(selectedOrg));
+
+      // message.success(`${selectedOrg?.name} selected`);
+      navigate('/'); // 👈 Redirect to upload page
+    } else {
+      message.warning('Please select an organization first');
     }
   };
 
@@ -33,7 +57,9 @@ const OrganizationSelection = () => {
           <div className="mb-4">
             <BankOutlined className="text-4xl text-primary" />
           </div>
-          <Title level={2} className="text-primary mb-2">Select Organization</Title>
+          <Title level={2} className="text-primary mb-2">
+            Select Organization
+          </Title>
           <Text type="secondary">
             Choose your organization to access your healthcare analytics dashboard
           </Text>
@@ -42,36 +68,40 @@ const OrganizationSelection = () => {
         <Space direction="vertical" size="large" className="w-full">
           <div>
             <Text strong className="block mb-2">Organization</Text>
-            <Select
-              size="large"
-              placeholder="Search and select your organization"
-              className="w-full h-32"
-              showSearch
-              value={selectedOrg}
-              onChange={setSelectedOrg}
-              filterOption={(input, option) =>
-                (option?.children as unknown as string)
-                  ?.toLowerCase()
-                  ?.includes(input.toLowerCase())  
-              }
-               style={{ height: 80 }}
-            >
-              {organizations.map((org) => (
-                <Option key={org.id} value={org.id}>
-                  <div>
-                    <div className="font-medium">{org.name}</div>
-                    <div className="text-xs text-gray-500">{org.type}</div>
-                  </div>
-                </Option>
-              ))}
-            </Select>
+
+            {loading ? (
+              <div className="flex justify-center py-8">
+                <Spin size="large" />
+              </div>
+            ) : (
+              <Select
+                size="large"
+                placeholder="Search and select your organization"
+                className="w-full"
+                showSearch
+                value={selectedOrgId}
+                onChange={setSelectedOrgId}
+                optionLabelProp="label"
+                filterOption={(input, option) =>
+                  (option?.label as string)?.toLowerCase()?.includes(input.toLowerCase())
+                }
+              >
+                {organizations.map((org) => (
+                  <Option key={org.id} value={org.id} label={org.name}>
+                    <div className="flex flex-col">
+                      <div className="font-medium truncate">{org.name}</div>
+                    </div>
+                  </Option>
+                ))}
+              </Select>
+            )}
           </div>
 
           <Button
             type="primary"
             size="large"
             className="w-full bg-primary hover:bg-primary-dark"
-            disabled={!selectedOrg}
+            disabled={!selectedOrgId}
             onClick={handleContinue}
             icon={<ArrowRightOutlined />}
           >
@@ -79,15 +109,15 @@ const OrganizationSelection = () => {
           </Button>
         </Space>
 
-        <div className="text-center mt-8 pt-6 border-t border-gray-200">
+        {/* <div className="text-center mt-8 pt-6 border-t border-gray-200">
           <Text type="secondary" className="text-sm">
-            Don't see your organization? 
+            Don't see your organization?
             <br />
             <Button type="link" size="small" className="p-0 text-primary">
               Contact support to add it
             </Button>
           </Text>
-        </div>
+        </div> */}
       </Card>
     </div>
   );

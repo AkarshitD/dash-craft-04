@@ -1,245 +1,253 @@
-import { Card, Table, Row, Col, Statistic, Tag, Select } from 'antd';
-import { UserOutlined, DollarOutlined, FileTextOutlined, StarOutlined } from '@ant-design/icons';
-import { Column, Line } from '@ant-design/charts';
+import React, { useEffect, useState } from "react";
+import {
+  Card,
+  Table,
+  Row,
+  Col,
+  Statistic,
+  Spin,
+  message,
+  Empty,
+  Input,
+} from "antd";
+import {
+  UserOutlined,
+  DollarOutlined,
+  FileTextOutlined,
+} from "@ant-design/icons";
+import TableServices from "@/services/common/all-tables/index.service";
+import { useNavigate } from "react-router-dom";
 
-const { Option } = Select;
+const { Search } = Input;
 
-const ProviderSummary = () => {
-  const providerData = [
-    {
-      key: '1',
-      id: 'PRV-001',
-      name: 'Dr. Sarah Johnson',
-      specialty: 'Cardiology',
-      patients: 245,
-      revenue: 125000,
-      claims: 189,
-      rating: 4.8,
-      status: 'Active',
-    },
-    {
-      key: '2',
-      id: 'PRV-002',
-      name: 'Dr. Michael Smith',
-      specialty: 'Orthopedics',
-      patients: 198,
-      revenue: 98000,
-      claims: 156,
-      rating: 4.6,
-      status: 'Active',
-    },
-    {
-      key: '3',
-      id: 'PRV-003',
-      name: 'Dr. Emily Davis',
-      specialty: 'Pediatrics',
-      patients: 312,
-      revenue: 87000,
-      claims: 298,
-      rating: 4.9,
-      status: 'Active',
-    },
-    {
-      key: '4',
-      id: 'PRV-004',
-      name: 'Dr. James Wilson',
-      specialty: 'Neurology',
-      patients: 156,
-      revenue: 145000,
-      claims: 134,
-      rating: 4.7,
-      status: 'Inactive',
-    },
-  ];
+interface ProviderSummaryResponse {
+  id: number;
+  hcpcsCode: string;
+  providerIdentifier: string;
+  totalServices: number;
+  avgSubmittedCharge: number;
+  avgMedicareAllowed: number;
+  avgMedicarePayment: number;
+  firstName: string;
+  lastName: string;
+}
 
-  const performanceData = [
-    { provider: 'Dr. Johnson', revenue: 125000 },
-    { provider: 'Dr. Smith', revenue: 98000 },
-    { provider: 'Dr. Davis', revenue: 87000 },
-    { provider: 'Dr. Wilson', revenue: 145000 },
-  ];
+const ProviderSummary: React.FC = () => {
+  const [providers, setProviders] = useState<ProviderSummaryResponse[]>([]);
+  const [filteredProviders, setFilteredProviders] = useState<
+    ProviderSummaryResponse[]
+  >([]);
+  const [selectedOrg, setSelectedOrg] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
 
+  /** Load selected organization from localStorage */
+  useEffect(() => {
+    const orgData = localStorage.getItem("selectedOrganization");
+    if (orgData) {
+      setSelectedOrg(JSON.parse(orgData));
+    } else {
+      message.warning("No organization selected. Redirecting...");
+      navigate("/organization-selection");
+    }
+  }, [navigate]);
+
+  /** Fetch Provider Summary */
+  const fetchProviderSummary = async (orgId: number) => {
+    setLoading(true);
+    try {
+      const res = await TableServices.GetProviderSummary(orgId);
+      const apiData = res?.data?.data || res?.data || [];
+      const validData = Array.isArray(apiData) ? apiData : [];
+      setProviders(validData);
+      setFilteredProviders(validData);
+      // message.success(res?.data?.message || "Provider summary loaded successfully");
+    } catch (error) {
+      console.error("Error fetching provider summary:", error);
+      message.error("Failed to fetch provider summary");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedOrg?.id) {
+      fetchProviderSummary(selectedOrg.id);
+    }
+  }, [selectedOrg]);
+
+  /** Table Columns */
   const columns = [
     {
-      title: 'Provider ID',
-      dataIndex: 'id',
-      key: 'id',
-      sorter: (a: any, b: any) => a.id.localeCompare(b.id),
+      title: "Provider ID",
+      dataIndex: "providerIdentifier",
+      key: "providerIdentifier",
+      sorter: (a: any, b: any) =>
+        a.providerIdentifier.localeCompare(b.providerIdentifier),
     },
     {
-      title: 'Name',
-      dataIndex: 'name',
-      key: 'name',
-      sorter: (a: any, b: any) => a.name.localeCompare(b.name),
+      title: "Provider Name",
+      key: "name",
+      render: (record: ProviderSummaryResponse) =>
+        `${record.firstName ?? ""} ${record.lastName ?? ""}`,
     },
     {
-      title: 'Specialty',
-      dataIndex: 'specialty',
-      key: 'specialty',
-      filters: [
-        { text: 'Cardiology', value: 'Cardiology' },
-        { text: 'Orthopedics', value: 'Orthopedics' },
-        { text: 'Pediatrics', value: 'Pediatrics' },
-        { text: 'Neurology', value: 'Neurology' },
-      ],
-      onFilter: (value: any, record: any) => record.specialty === value,
+      title: "HCPCS Code",
+      dataIndex: "hcpcsCode",
+      key: "hcpcsCode",
+      sorter: (a: any, b: any) => a.hcpcsCode.localeCompare(b.hcpcsCode),
     },
     {
-      title: 'Patients',
-      dataIndex: 'patients',
-      key: 'patients',
-      sorter: (a: any, b: any) => a.patients - b.patients,
+      title: "Total Services",
+      dataIndex: "totalServices",
+      key: "totalServices",
+      align: "center" as const,
+      sorter: (a: any, b: any) => a.totalServices - b.totalServices,
     },
     {
-      title: 'Revenue',
-      dataIndex: 'revenue',
-      key: 'revenue',
-      render: (revenue: number) => `$${revenue.toLocaleString()}`,
-      sorter: (a: any, b: any) => a.revenue - b.revenue,
+      title: "Avg Submitted Charge ($)",
+      dataIndex: "avgSubmittedCharge",
+      key: "avgSubmittedCharge",
+      render: (val: number) => `$${val?.toLocaleString()}`,
+      sorter: (a: any, b: any) => a.avgSubmittedCharge - b.avgSubmittedCharge,
     },
     {
-      title: 'Claims',
-      dataIndex: 'claims',
-      key: 'claims',
-      sorter: (a: any, b: any) => a.claims - b.claims,
+      title: "Avg Medicare Allowed ($)",
+      dataIndex: "avgMedicareAllowed",
+      key: "avgMedicareAllowed",
+      render: (val: number) => `$${val?.toLocaleString()}`,
+      sorter: (a: any, b: any) => a.avgMedicareAllowed - b.avgMedicareAllowed,
     },
     {
-      title: 'Rating',
-      dataIndex: 'rating',
-      key: 'rating',
-      render: (rating: number) => (
-        <span>
-          <StarOutlined className="text-warning mr-1" />
-          {rating}
-        </span>
-      ),
-      sorter: (a: any, b: any) => a.rating - b.rating,
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <Tag color={status === 'Active' ? 'success' : 'default'}>
-          {status}
-        </Tag>
-      ),
-      filters: [
-        { text: 'Active', value: 'Active' },
-        { text: 'Inactive', value: 'Inactive' },
-      ],
-      onFilter: (value: any, record: any) => record.status === value,
+      title: "Avg Medicare Payment ($)",
+      dataIndex: "avgMedicarePayment",
+      key: "avgMedicarePayment",
+      render: (val: number) => `$${val?.toLocaleString()}`,
+      sorter: (a: any, b: any) => a.avgMedicarePayment - b.avgMedicarePayment,
     },
   ];
 
+  /** Stats for summary cards */
+  const totalProviders = providers.length;
+  const totalServices = providers.reduce((sum, p) => sum + (p.totalServices || 0), 0);
+  const totalSubmitted = providers.reduce(
+    (sum, p) => sum + (p.avgSubmittedCharge || 0),
+    0
+  );
+  const totalMedicarePaid = providers.reduce(
+    (sum, p) => sum + (p.avgMedicarePayment || 0),
+    0
+  );
+
+  /** Universal Search Handler */
+  const handleSearch = (value: string) => {
+    const searchValue = value.toLowerCase();
+    if (!searchValue) {
+      setFilteredProviders(providers);
+      return;
+    }
+
+    const filtered = providers.filter((provider) =>
+      Object.values(provider)
+        .join(" ")
+        .toLowerCase()
+        .includes(searchValue)
+    );
+    setFilteredProviders(filtered);
+  };
+
   return (
-    <div className="space-y-6">
+    <div style={{ padding: "24px" }}>
       {/* Summary Cards */}
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20">
+          <Card className="text-center border border-primary/20">
             <Statistic
               title="Total Providers"
-              value={42}
+              value={totalProviders}
               prefix={<UserOutlined />}
-              valueStyle={{ color: '#1E90FF' }}
+              valueStyle={{ color: "#1E90FF" }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-success/5 to-success/10 border border-success/20">
+          <Card className="text-center border border-success/20">
             <Statistic
-              title="Active Providers"
-              value={38}
-              prefix={<UserOutlined />}
-              valueStyle={{ color: '#32CD32' }}
+              title="Total Services"
+              value={totalServices}
+              prefix={<FileTextOutlined />}
+              valueStyle={{ color: "#32CD32" }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-accent/5 to-accent/10 border border-accent/20">
+          <Card className="text-center border border-accent/20">
             <Statistic
-              title="Total Patients"
-              value={1245}
-              prefix={<UserOutlined />}
-              valueStyle={{ color: '#00CED1' }}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-warning/5 to-warning/10 border border-warning/20">
-            <Statistic
-              title="Total Revenue"
-              value={455000}
+              title="Avg Submitted ($)"
+              value={totalSubmitted / (totalProviders || 1)}
+              precision={2}
               prefix={<DollarOutlined />}
-              valueStyle={{ color: '#FF6347' }}
-              formatter={(value) => `$${value?.toLocaleString()}`}
+              valueStyle={{ color: "#00CED1" }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} lg={6}>
+          <Card className="text-center border border-warning/20">
+            <Statistic
+              title="Avg Medicare Paid ($)"
+              value={totalMedicarePaid / (totalProviders || 1)}
+              precision={2}
+              prefix={<DollarOutlined />}
+              valueStyle={{ color: "#FF6347" }}
             />
           </Card>
         </Col>
       </Row>
 
-      {/* Charts */}
-      {/* <Row gutter={[16, 16]}>
-        <Col xs={24} lg={24}>
-          <Card title="Provider Revenue Performance">
-            <Column
-              data={performanceData}
-              xField="provider"
-              yField="revenue"
-              color="#1E90FF"
-              columnWidthRatio={0.6}
-              label={{
-                visible: true,
-                position: 'top',
-                formatter: (v: any) => `$${v.revenue?.toLocaleString()}`,
-              }}
+      {/* Global Search Filter */}
+      <Card style={{ marginTop: 20 }}>
+        <Row gutter={16}>
+          <Col xs={24} sm={12} md={8}>
+            <Search
+              placeholder="Search across all provider data..."
+              allowClear
+              onChange={(e) => handleSearch(e.target.value)}
+              enterButton
             />
-          </Card>
-        </Col>
-      </Row> */}
+          </Col>
+        </Row>
+      </Card>
 
-      {/* Filters */}
-      <Card>
-        <div className="mb-4">
-          <Row gutter={16}>
-            <Col xs={24} sm={8}>
-              <Select
-                placeholder="Filter by Specialty"
-                className="w-full"
-                allowClear
-              >
-                <Option value="cardiology">Cardiology</Option>
-                <Option value="orthopedics">Orthopedics</Option>
-                <Option value="pediatrics">Pediatrics</Option>
-                <Option value="neurology">Neurology</Option>
-              </Select>
-            </Col>
-            <Col xs={24} sm={8}>
-              <Select
-                placeholder="Filter by Status"
-                className="w-full"
-                allowClear
-              >
-                <Option value="active">Active</Option>
-                <Option value="inactive">Inactive</Option>
-              </Select>
-            </Col>
-          </Row>
-        </div>
-
-        {/* Provider Table */}
-        <Table
-          columns={columns}
-          dataSource={providerData}
-          pagination={{
-            pageSize: 10,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} providers`,
-          }}
-          scroll={{ x: 1000 }}
-        />
+      {/* Provider Table */}
+      <Card
+        title={
+          <>
+            Provider Summary —{" "}
+            <span style={{ color: "#1890ff" }}>{selectedOrg?.name}</span>
+          </>
+        }
+        style={{ marginTop: 20 }}
+      >
+        <Spin spinning={loading} tip="Loading provider summary...">
+          {filteredProviders.length > 0 ? (
+            <Table
+              columns={columns}
+              dataSource={filteredProviders}
+              rowKey={(record) => record.id}
+              bordered
+              pagination={{
+                pageSize: 7,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total, range) =>
+                  `${range[0]}-${range[1]} of ${total} providers`,
+              }}
+              scroll={{ x: 1000 }}
+            />
+          ) : (
+            !loading && <Empty description="No provider summary data found." />
+          )}
+        </Spin>
       </Card>
     </div>
   );

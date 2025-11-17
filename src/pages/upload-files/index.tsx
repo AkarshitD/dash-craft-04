@@ -1,233 +1,423 @@
-
-
-import { useState } from 'react';
-import { Card, Upload, Button, Table, Row, Col, Progress, Alert, Tabs, Modal, Form, Input, Select, message } from 'antd';
-import FileUploadServices from '@/services/common/file-upload/index.service';
-import { CloudUploadOutlined, UploadOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { useEffect, useState } from "react";
+import {
+  Card,
+  Upload,
+  Button,
+  Row,
+  Col,
+  Alert,
+  Form,
+  Select,
+  message,
+  Descriptions,
+  Typography,
+  Space,
+  Spin,
+  Divider,
+  Progress,
+  Tag,
+  Tooltip,
+} from "antd";
+import {
+  CloudUploadOutlined,
+  CheckCircleTwoTone,
+  SyncOutlined,
+  CloseCircleTwoTone,
+} from "@ant-design/icons";
+import FileUploadServices from "@/services/common/file-upload/index.service";
+import organizationservice from "@/services/superadmin/organization/index";
+import { log } from "console";
 
 const { Dragger } = Upload;
-const { TabPane } = Tabs;
+const { Title, Text } = Typography;
 
-// ---- Config ----
-const ACCEPTED_EXT = ['.xlsx', '.xls'];
+const ACCEPTED_EXT = [".xlsx", ".xls", ".csv", ".txt"];
 const ACCEPTED_MIME = [
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.ms-excel',
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  "text/csv",
+  "text/plain",
 ];
-const MAX_SIZE_MB = 1024; // 1 GB
+const MAX_SIZE_GB = 1024 * 5;
 
-// Upload helper using XHR so we get progress events
-// We will use your existing API service (no direct URL building here)
-
-const UploadFiles = ({ hasUploadPermission = () => true }: { hasUploadPermission?: () => boolean }) => {
-  const [uploadProgress, setUploadProgress] = useState(0);
+const UploadFiles = () => {
   const [isUploading, setIsUploading] = useState(false);
-  const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
-  const [uploadConfig, setUploadConfig] = useState<any>(null);
-  const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadConfig, setUploadConfig] = useState({
+    organizationId: undefined,
+    fileType: undefined,
+  });
+  const [orgs, setOrgs] = useState([]);
+  const [orgsLoading, setOrgsLoading] = useState(false);
+  const [uploadResult, setUploadResult] = useState<any>(null);
+  const [processing, setProcessing] = useState(false);
 
-  // Simple columns to show what we stored
-  const fileColumns = [
-    { title: 'File Name', dataIndex: 'name', key: 'name' },
-    { title: 'Size (MB)', dataIndex: 'sizeMB', key: 'sizeMB', render: (v: number) => v.toFixed(2) },
-    { title: 'Table', dataIndex: 'tableName', key: 'tableName' },
-    { title: 'Status', dataIndex: 'status', key: 'status' },
-    { title: 'Uploaded At', dataIndex: 'uploadedAt', key: 'uploadedAt' },
-  ];
+  /** Fetch Organizations */
+  const fetchOrganizations = async () => {
+    setOrgsLoading(true);
+    try {
+      const res = await organizationservice.Organization();
+      const data = res?.data?.data ?? res?.data ?? [];
+      const mapped = (Array.isArray(data) ? data : []).map((o: any) => ({
+        value: Number(o.id ?? o.organizationId),
+        label: String(o.name ?? o.organizationName ?? "Unknown"),
+      }));
+      setOrgs(mapped);
+    } catch {
+      message.error("Failed to load organizations");
+    } finally {
+      setOrgsLoading(false);
+    }
+  };
 
+  /** Auto-fill organization from localStorage */
+  useEffect(() => {
+    fetchOrganizations();
+
+    const storedOrgId = localStorage.getItem("selectedOrganizationId");
+    const storedOrg = localStorage.getItem("selectedOrganization");
+
+    if (storedOrgId) {
+      setUploadConfig((prev) => ({
+        ...prev,
+        organizationId: Number(storedOrgId),
+      }));
+    }
+
+    if (storedOrg) {
+      try {
+        const parsed = JSON.parse(storedOrg);
+        // message.info(`Auto-selected: ${parsed.name}`);
+      } catch {
+        console.warn("Failed to parse stored organization");
+      }
+    }
+  }, []);
+
+  /** Validate file before upload */
   const validateFile = (file: File) => {
-    const sizeMB = file.size / (1024 * 1024);
-    if (sizeMB > MAX_SIZE_MB) {
-      message.error(`File too large. Max ${MAX_SIZE_MB} MB.`);
+    const sizeGB = file.size / (1024 * 1024);
+    if (sizeGB > MAX_SIZE_GB) {
+      message.error(`File too large. Max ${MAX_SIZE_GB}GB.`);
       return false;
     }
-    const typeOk = ACCEPTED_MIME.includes(file.type) || ACCEPTED_EXT.some((ext) => file.name.toLowerCase().endsWith(ext));
+    const typeOk =
+      ACCEPTED_MIME.includes(file.type) ||
+      ACCEPTED_EXT.some((ext) => file.name.toLowerCase().endsWith(ext));
     if (!typeOk) {
-      message.error(`Unsupported file type. Allowed: ${ACCEPTED_EXT.join(', ')}`);
+      message.error(`Unsupported file type. Allowed: ${ACCEPTED_EXT.join(", ")}`);
       return false;
     }
-    if (!uploadConfig?.tableName) {
-      message.warning('Please configure a table name before uploading.');
+    if (!uploadConfig.organizationId || !uploadConfig.fileType) {
+      message.warning("Please select Organization and File Type first.");
       return false;
     }
     return true;
   };
 
-  const handleUploadConfiguration = (values: any) => {
-    setUploadConfig(values);
-    setIsUploadModalVisible(false);
+  /** Upload Handler */
+  const handleUpload = async (options: any) => {
+    const { file, onSuccess, onError } = options;
+    try {
+      setIsUploading(true);
+      setUploadProgress(0);
+      setProcessing(true);
+      setUploadResult(null);
+
+      const form = new FormData();
+      form.append("File", file);
+      form.append("OrganizationId", String(uploadConfig.organizationId));
+      form.append("FileType", uploadConfig.fileType);
+
+      const res = await FileUploadServices.UploadFiles({
+        bodyData: form,
+        onUploadProgress: (event) => {
+          if (event.total) {
+            const percent = Math.round((event.loaded / event.total) * 100);
+            setUploadProgress(percent);
+          }
+        },
+      });
+
+      // message.success("File uploaded successfully!");
+      const data = res?.data ?? {};
+      checkUploadStatus(data.jobId);
+      setProcessing(false);
+      onSuccess?.(res);
+    } catch (err: any) {
+      const errMsg =
+        err?.response?.data?.message || err?.message || "Upload failed";
+      // message.error(`❌ Upload failed: ${errMsg}`);
+      setUploadResult({
+        status: "Failed",
+        message: errMsg,
+      });
+      setProcessing(false);
+      onError?.(err);
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(0);
+    }
   };
 
-  const uploadProps: any = {
-    name: 'file',
-    multiple: true,
-    accept: ACCEPTED_EXT.join(','),
-    beforeUpload: (file: File) => {
-      if (!uploadConfig) {
-        setIsUploadModalVisible(true);
-        return Upload.LIST_IGNORE;
-      }
-      if (!validateFile(file)) return Upload.LIST_IGNORE;
-      if (isUploading) {
-        message.info('Another upload is in progress. Please wait.');
-        return Upload.LIST_IGNORE;
-      }
-      return true;
-    },
-    customRequest: async (options: any) => {
-      const { file, onProgress, onSuccess, onError } = options;
-      try {
-        setIsUploading(true);
-        setUploadProgress(0);
-
-        const form = new FormData();
-        form.append('file', file as File);
-
-       
-        const res = await FileUploadServices.UploadFiles({
-          bodyData: form,
-          tableName: uploadConfig?.tableName,
+  /** Refresh Upload Status */
+  const checkUploadStatus = async (jobId: string) => {
+    if (!jobId) return;
+    try {
+      setProcessing(true);
+      const res = await FileUploadServices.GetUploadFile(jobId);
+      const data = res?.data;
+      console.log("Status data:", res);
+      if (data) {
+        setUploadResult({
+          fileName: data.fileName,
+          tableName: data.tableName,
+          jobId: data.jobId,
+          status: data.status,
+          message: data.errorMessage || "Status retrieved successfully.",
+          organizationName: data.organizationName,
+          fileType: data.fileType,
+          createdAt: data.createdAt,
+          completedAt: data.completedAt,
         });
-
-        setIsUploading(false);
-        setUploadProgress(100);
-        message.success(`${(file as File).name} uploaded successfully.`);
-        onSuccess?.(res);
-
-        setUploadedFiles((prev) => [
-          {
-            key: `${Date.now()}-${(file as File).name}`,
-            name: (file as File).name,
-            sizeMB: (file as File).size / (1024 * 1024),
-            tableName: uploadConfig?.tableName,
-            status: 'Stored',
-            uploadedAt: new Date().toLocaleString(),
-          },
-          ...prev,
-        ]);
-      } catch (err: any) {
-        setIsUploading(false);
-        setUploadProgress(0);
-        message.error(typeof err === 'string' ? err : err?.message || 'Upload failed');
-        onError?.(err);
+       
+        // message.success("Status refreshed!");
+      } else {
+        message.warning("No upload record found.");
       }
-    },
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || "Failed to refresh status.");
+    } finally {
+      setProcessing(false);
+    }
+  };
+  console.log(uploadResult)
+
+  /** Status Tag */
+  const getStatusTag = (status: string) => {
+    switch (status) {
+      case "Completed":
+        return (
+          <Tag icon={<CheckCircleTwoTone twoToneColor="#52c41a" />} color="success">
+            Completed
+          </Tag>
+        );
+      case "Failed":
+        return (
+          <Tag icon={<CloseCircleTwoTone twoToneColor="#ff4d4f" />} color="error">
+            Failed
+          </Tag>
+        );
+      default:
+        return (
+          <Tag icon={<SyncOutlined spin />} color="processing">
+            Processing
+          </Tag>
+        );
+    }
   };
 
-  if (!hasUploadPermission()) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <div className="text-center">
-          <ExclamationCircleOutlined className="text-6xl text-muted-foreground mb-4" />
-          <h3 className="text-xl font-semibold text-foreground mb-2">Access Restricted</h3>
-          <p className="text-muted-foreground">
-            You don't have permission to access the file upload section. Please contact your administrator.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const isUploadDisabled =
+    !uploadConfig.organizationId || !uploadConfig.fileType || processing || isUploading;
 
   return (
-    <div className="space-y-6">
+    <div className="min-h-screen bg-gray-50 p-6">
+      <Title level={3} className="mb-4">
+        File Upload Management
+      </Title>
+
       <Alert
-        message="Excel Upload"
-        description={`Supported formats: ${ACCEPTED_EXT.join(', ')}. Max size: ${MAX_SIZE_MB}MB.`}
+        message="Supported File Formats"
+        description={`Allowed: ${ACCEPTED_EXT.join(", ")} (Max size: ${
+          MAX_SIZE_GB / 1024
+        }GB)`}
         type="info"
         showIcon
-        closable
+        className="mb-5"
       />
 
-      <Tabs defaultActiveKey="upload">
-        <TabPane tab="Upload Files" key="upload">
-          <Row gutter={[16, 16]}>
-            <Col xs={24} lg={12}>
-              <Card title="Upload New Files">
-                <Dragger {...uploadProps}>
-                  <p className="ant-upload-drag-icon">
-                    <CloudUploadOutlined className="text-4xl text-primary" />
-                  </p>
-                  <p className="ant-upload-text">Click or drag Excel files here</p>
-                  <p className="ant-upload-hint">Configuration required before upload (table name).</p>
-                </Dragger>
-
-                {isUploading && (
-                  <div className="mt-4">
-                    <div className="flex justify-between mb-2">
-                      <span>Upload Progress</span>
-                      <span>{uploadProgress}%</span>
-                    </div>
-                    <Progress percent={uploadProgress} status="active" />
-                  </div>
-                )}
-
-                <div className="space-y-2 mt-3">
-                  <Button
-                    type="primary"
-                    icon={<UploadOutlined />}
-                    className="w-full"
-                    disabled={isUploading}
-                    onClick={() => setIsUploadModalVisible(true)}
-                  >
-                    Configure & Upload Files
-                  </Button>
-                  {uploadConfig && (
-                    <div className="text-sm text-muted-foreground text-center">
-                      Target table: <b>{uploadConfig.tableName}</b>
-                    </div>
-                  )}
-                </div>
-              </Card>
-            </Col>
-
-            <Col xs={24} lg={12}>
-              <Card title="Uploaded Files (Session)">
-                <Table
-                  columns={fileColumns}
-                  dataSource={uploadedFiles}
-                  pagination={{ pageSize: 10 }}
-                  scroll={{ x: 700 }}
+      {/* Step 1: Config */}
+      <Card
+        title="Step 1: Configure Upload Settings"
+        bordered={false}
+        className="mb-6 shadow-sm"
+      >
+        <Form
+          layout="vertical"
+          onValuesChange={(v) => setUploadConfig({ ...uploadConfig, ...v })}
+          initialValues={uploadConfig}
+          key={uploadConfig.organizationId}
+        >
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item
+                name="organizationId"
+                label="Organization"
+                rules={[{ required: true, message: "Please select an organization" }]}
+              >
+                <Select
+                  placeholder="Select Organization"
+                  options={orgs}
+                  loading={orgsLoading}
+                  allowClear={!uploadConfig.organizationId}
+                  showSearch
+                  disabled={!!uploadConfig.organizationId}
                 />
-              </Card>
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item
+                name="fileType"
+                label="File Type"
+                rules={[{ required: true, message: "Please select file type" }]}
+              >
+                <Select
+                  placeholder="Select Type"
+                  options={[
+                    { value: "835", label: "835 (Remittance)" },
+                    { value: "837", label: "837 (Claims)" },
+                  ]}
+                />
+              </Form.Item>
             </Col>
           </Row>
-        </TabPane>
-      </Tabs>
+        </Form>
+      </Card>
 
-      {/* Inline configuration modal */}
-      <Modal
-        open={isUploadModalVisible}
-        onCancel={() => setIsUploadModalVisible(false)}
-        onOk={() => (document.getElementById('upload-config-submit') as HTMLButtonElement)?.click()}
-        title="Upload Configuration"
+      <Divider />
+
+      {/* Step 2: Upload */}
+      <Card
+        title="Step 2: Upload Your File"
+        bordered={false}
+        className="mb-6 shadow-sm"
       >
-        <ConfigForm
-          defaultValues={uploadConfig}
-          onSubmit={handleUploadConfiguration}
-        />
-      </Modal>
+        <Tooltip
+          title={
+            isUploadDisabled
+              ? "Please fill the Organization and File Type fields above first."
+              : ""
+          }
+          placement="top"
+        >
+          <div style={{ pointerEvents: isUploadDisabled ? "none" : "auto" }}>
+            <Dragger
+              multiple={false}
+              maxCount={1}
+              accept={ACCEPTED_EXT.join(",")}
+              beforeUpload={(file) => {
+                const isValid = validateFile(file);
+                if (isValid) (file as any).uid = Date.now().toString();
+                return isValid;
+              }}
+              customRequest={handleUpload}
+              disabled={isUploadDisabled}
+              style={{
+                background: "#fafafa",
+                borderRadius: 8,
+                opacity: isUploadDisabled ? 0.6 : 1,
+              }}
+            >
+              {isUploading ? (
+                <>
+                  <p className="ant-upload-drag-icon">
+                    <CloudUploadOutlined style={{ fontSize: 40, color: "#1677ff" }} />
+                  </p>
+                  <Progress
+                    percent={uploadProgress}
+                    status="active"
+                    strokeColor={{ from: "#108ee9", to: "#87d068" }}
+                  />
+                  <Text type="secondary">Uploading file...</Text>
+                </>
+              ) : (
+                <>
+                  <p className="ant-upload-drag-icon">
+                    <CloudUploadOutlined style={{ fontSize: 48, color: "#1677ff" }} />
+                  </p>
+                  <p className="ant-upload-text">Click or drag file here to upload</p>
+                  <p className="ant-upload-hint">
+                    Please ensure configuration is set before uploading.
+                  </p>
+                </>
+              )}
+            </Dragger>
+          </div>
+        </Tooltip>
+      </Card>
+
+      <Divider />
+
+      {/* Step 3: Upload Result */}
+      {uploadResult && (
+        <Card
+          title="Step 3: Upload Result"
+          bordered={false}
+          className="shadow-sm"
+          extra={
+            uploadResult.jobId && (
+              <Button
+                icon={<SyncOutlined spin={processing} />}
+                type="primary"
+                onClick={() => checkUploadStatus(uploadResult.jobId)}
+              >
+                Refresh Status
+              </Button>
+            )
+          }
+        >
+          <Space direction="vertical" style={{ width: "100%" }}>
+            {uploadResult.status === "Completed" && (
+              <CheckCircleTwoTone twoToneColor="#52c41a" style={{ fontSize: 30 }} />
+            )}
+            {uploadResult.status === "Failed" && (
+              <CloseCircleTwoTone twoToneColor="#ff4d4f" style={{ fontSize: 30 }} />
+            )}
+            {uploadResult.status === "Processing" && (
+              <Spin
+                indicator={<SyncOutlined spin style={{ fontSize: 30 }} />}
+                tip="Processing file..."
+              />
+            )}
+
+            <Descriptions bordered column={1} size="small">
+              <Descriptions.Item label="File Name">
+                {uploadResult.fileName || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Table Name">
+                {uploadResult.tableName || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Job ID">
+                {uploadResult.jobId || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Status">
+                {getStatusTag(uploadResult.status)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Message">
+                {uploadResult.message || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Organization">
+                {uploadResult.organizationName || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="File Type">
+                {uploadResult.fileType || "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Created At">
+                {uploadResult.createdAt
+                  ? new Date(uploadResult.createdAt).toLocaleString()
+                  : "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Completed At">
+                {uploadResult.completedAt
+                  ? new Date(uploadResult.completedAt).toLocaleString()
+                  : "-"}
+              </Descriptions.Item>
+            </Descriptions>
+          </Space>
+        </Card>
+      )}
     </div>
   );
 };
 
-const ConfigForm = ({ defaultValues, onSubmit }: { defaultValues?: any; onSubmit: (v: any) => void }) => {
-  const [form] = Form.useForm();
-  return (
-    <Form form={form} layout="vertical" onFinish={onSubmit} initialValues={defaultValues}>
-      <Form.Item name="tableName" label="Target Table Name" rules={[{ required: true, message: 'Table name is required' }]}>
-        <Input placeholder="e.g., claims_837_stage" />
-      </Form.Item>
-      {/* Keep these in case you want them later */}
-      <Form.Item name="organization" label="Organization">
-        <Input placeholder="e.g., SSB-IDS" />
-      </Form.Item>
-      <Form.Item name="fileType" label="File Type">
-        <Select allowClear options={[{ value: '835', label: '835 (Remittance)' }, { value: '837', label: '837 (Claims)' }]} />
-      </Form.Item>
-      <button id="upload-config-submit" type="submit" style={{ display: 'none' }} />
-    </Form>
-  );
-};
-
 export default UploadFiles;
-

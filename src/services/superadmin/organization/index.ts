@@ -1,21 +1,31 @@
-import {ORGANIZATION } from "@/api-endpoints";
+import {ORGANIZATION} from "@/api-endpoints";
 import Register from "@/pages/register";
 import APIrequest from "@/services/axios";
 import { BodyData } from "@/types";
 import { clearStorage } from "@/utils/common";
 
-const organization = {
+const organizationservice = {
     /**
      *
      * @returns
      * Function To handle auth actions
      */
 
-    ORGANIZATION: async () => {
+    Organization: async () => {
         try {
-            clearStorage()
             const payload = {
-                ...ORGANIZATION.GET_ORGANIZATION
+                ...ORGANIZATION.GET_ORGANIZATION,
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+    UserMappingList: async () => {
+        try {
+            const payload = {
+                ...ORGANIZATION.USER_MAPPING_LIST,
             };
             const res = await APIrequest(payload);
             return res;
@@ -24,19 +34,61 @@ const organization = {
         }
     },
 
-//      Register: async ({ bodyData }: { bodyData: BodyData }) => {
-//         try {
-//             clearStorage()
-//             const payload = {
-//                 ...AUTH.REGISTER,
-//                 bodyData,
-//             };
-//             const res = await APIrequest(payload);
-//             return res;
-//         } catch (error) {
-//             throw error;
-//         }
-//     },
+
+     AddOrganization: async ({ bodyData }: { bodyData: BodyData }) => {
+        try {
+            
+            const payload = {
+                ...ORGANIZATION.ADD_ORGANIZATION,
+                bodyData,
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+     AssignOrganization: async ({ bodyData }: { bodyData: BodyData }) => {
+        try {
+            
+            const payload = {
+                ...ORGANIZATION.ASSIGN_ORGANIZATION,
+                bodyData,
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+       UpdateOrganization: async ({ bodyData }: { bodyData: BodyData }) => {
+        try {
+            
+            const payload = {
+                ...ORGANIZATION.UPDATE_ORGANIZATION,
+                bodyData,
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+
+         UploadAccess: async ({ bodyData }: { bodyData: BodyData }) => {
+        try {
+            
+            const payload = {
+                ...ORGANIZATION.UPLOAD_ACCESS,
+                bodyData,
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+
 
 //     ForgotPassword: async ({ bodyData }: { bodyData: BodyData }) => {
 //         try {
@@ -123,4 +175,4 @@ const organization = {
 
 };
 
-export default organization
+export default organizationservice

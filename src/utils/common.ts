@@ -3,7 +3,6 @@ import config from '@/config';
 
 export const getLocalStorageToken = () => {
     const token = localStorage.getItem(`${config.APP_NAME}:accessToken`);
-
     return token ? token : false;
 }
 

@@ -23,6 +23,34 @@ const ProfileServices = {
             throw error;
         }
     },
+    
+    GetAllUsers: async () => {
+        try {
+            const payload = {
+                ...PROFILE.GET_ALL_USERS(),
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            console.log(error);
+
+            throw error;
+        }
+    },
+
+    GetUsersbyCreator : async () => {
+        try {
+            const payload = {
+                ...PROFILE.GET_USER_BY_CREATOR(),
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            console.log(error);
+
+            throw error;
+        }
+    },
 
     UpdateProfile: async ({bodyData}:{bodyData:BodyData}) => {
         try {
@@ -59,20 +87,6 @@ const ProfileServices = {
             const payload = {
                 ...PROFILE.REMOVE_PROFILE_PIC(),
                 bodyData
-            };
-            const res = await APIrequest(payload);
-            return res;
-        } catch (error) {
-            console.log(error);
-
-            throw error;
-        }
-    },
-
-    GetMainDashboardData: async () => {
-        try {
-            const payload = {
-                ...PROFILE.MAIN_DASHBOARD_DATA,
             };
             const res = await APIrequest(payload);
             return res;

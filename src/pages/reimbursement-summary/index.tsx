@@ -1,279 +1,268 @@
-import { Card, Table, Row, Col, Statistic, Tag, DatePicker, Select } from 'antd';
-import { DollarOutlined, ClockCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
-import { Column, Area } from '@ant-design/charts';
+import React, { useEffect, useState } from "react";
+import {
+  Card,
+  Table,
+  Row,
+  Col,
+  Statistic,
+  Tag,
+  message,
+  Spin,
+  Empty,
+} from "antd";
+import {
+  DollarOutlined,
+  ClockCircleOutlined,
+  CheckCircleOutlined,
+  ExclamationCircleOutlined,
+  FileTextOutlined,
+} from "@ant-design/icons";
+import TableServices from "@/services/common/all-tables/index.service";
+import { useNavigate } from "react-router-dom";
 
-const { RangePicker } = DatePicker;
-const { Option } = Select;
+/** ------------------ TYPES ------------------ **/
+interface ApiReimbursement {
+  hcpcsCode: string;
+  industryBenchmark: number;
+  medicareFeeSchedule: number;
+  collectable: number;
+  status: number; // 0=Good, 1=Bad, 2=Average
+}
 
-const ReimbursementSummary = () => {
-  const reimbursementData = [
-    {
-      key: '1',
-      claimId: 'CLM-001',
-      patientName: 'John Doe',
-      provider: 'Dr. Johnson',
-      payer: 'Medicare',
-      claimAmount: 2500,
-      reimbursedAmount: 2200,
-      status: 'Paid',
-      submissionDate: '2024-01-10',
-      paymentDate: '2024-01-25',
-      daysToPay: 15,
-    },
-    {
-      key: '2',
-      claimId: 'CLM-002',
-      patientName: 'Jane Smith',
-      provider: 'Dr. Davis',
-      payer: 'Blue Cross',
-      claimAmount: 1800,
-      reimbursedAmount: 1650,
-      status: 'Pending',
-      submissionDate: '2024-01-15',
-      paymentDate: null,
-      daysToPay: null,
-    },
-    {
-      key: '3',
-      claimId: 'CLM-003',
-      patientName: 'Mike Wilson',
-      provider: 'Dr. Smith',
-      payer: 'Aetna',
-      claimAmount: 3200,
-      reimbursedAmount: 2900,
-      status: 'Paid',
-      submissionDate: '2024-01-08',
-      paymentDate: '2024-01-20',
-      daysToPay: 12,
-    },
-    {
-      key: '4',
-      claimId: 'CLM-004',
-      patientName: 'Sarah Brown',
-      provider: 'Dr. Wilson',
-      payer: 'Medicaid',
-      claimAmount: 1200,
-      reimbursedAmount: 0,
-      status: 'Denied',
-      submissionDate: '2024-01-12',
-      paymentDate: null,
-      daysToPay: null,
-    },
-  ];
+interface TableRecord {
+  key: number;
+  hcpcsCode: string;
+  industryBenchmark: number;
+  medicareFeeSchedule: number;
+  collectable: number;
+  status: number;
+  statusLabel: string;
+}
 
-  const monthlyTrend = [
-    { month: 'Oct', submitted: 85000, reimbursed: 78000 },
-    { month: 'Nov', submitted: 92000, reimbursed: 84000 },
-    { month: 'Dec', submitted: 88000, reimbursed: 81000 },
-    { month: 'Jan', submitted: 95000, reimbursed: 87000 },
-  ];
+/** ------------------ COMPONENT ------------------ **/
+const ReimbursementSummary: React.FC = () => {
+  const [data, setData] = useState<TableRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedOrg, setSelectedOrg] = useState<any>(null);
+  const navigate = useNavigate();
 
-  const payerPerformance = [
-    { payer: 'Medicare', avgDays: 14, reimbursementRate: 88 },
-    { payer: 'Blue Cross', avgDays: 18, reimbursementRate: 92 },
-    { payer: 'Aetna', avgDays: 16, reimbursementRate: 91 },
-    { payer: 'Medicaid', avgDays: 22, reimbursementRate: 85 },
-  ];
+  /** ------------------ LOAD SELECTED ORG ------------------ **/
+  useEffect(() => {
+    const orgData = localStorage.getItem("selectedOrganization");
+    if (orgData) {
+      setSelectedOrg(JSON.parse(orgData));
+    } else {
+      message.warning("No organization selected. Redirecting...");
+      navigate("/organization-selection");
+    }
+  }, [navigate]);
 
+  /** ------------------ FETCH DATA ------------------ **/
+  const fetchReimbursementSummary = async (orgId: number) => {
+    setLoading(true);
+    try {
+      const res = await TableServices.GetReimbursementSummary(orgId);
+      console.log("API Response:", res);
+
+      // 🧩 Support different response shapes
+      const apiData: ApiReimbursement[] =
+        res?.data?.data && Array.isArray(res.data.data)
+          ? res.data.data
+          : Array.isArray(res?.data)
+          ? res.data
+          : [];
+
+      if (!apiData.length) {
+        message.info("No reimbursement data returned from API.");
+      }
+
+      // Format table records
+      const formatted: TableRecord[] = apiData.map((item, index) => {
+        let statusLabel = "-";
+        switch (item.status) {
+          case 0:
+            statusLabel = "Good";
+            break;
+          case 1:
+            statusLabel = "Bad";
+            break;
+          case 2:
+            statusLabel = "Average";
+            break;
+          default:
+            statusLabel = "-";
+        }
+
+        return {
+          key: index,
+          hcpcsCode: item.hcpcsCode ?? "-",
+          industryBenchmark: item.industryBenchmark ?? 0,
+          medicareFeeSchedule: item.medicareFeeSchedule ?? 0,
+          collectable: item.collectable ?? 0,
+          status: item.status ?? -1,
+          statusLabel,
+        };
+      });
+
+      console.log("Formatted Data:", formatted);
+      setData(formatted);
+    } catch (error: any) {
+      console.error("Error fetching reimbursement summary:", error);
+      message.error("Failed to fetch reimbursement summary");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedOrg?.id || selectedOrg?.organizationId || selectedOrg?.orgId) {
+      const orgId =
+        selectedOrg.id || selectedOrg.organizationId || selectedOrg.orgId;
+      fetchReimbursementSummary(orgId);
+    }
+  }, [selectedOrg]);
+
+  /** ------------------ TABLE COLUMNS ------------------ **/
   const columns = [
     {
-      title: 'Claim ID',
-      dataIndex: 'claimId',
-      key: 'claimId',
-      sorter: (a: any, b: any) => a.claimId.localeCompare(b.claimId),
+      title: "HCPCS Code",
+      dataIndex: "hcpcsCode",
+      key: "hcpcsCode",
     },
     {
-      title: 'Patient',
-      dataIndex: 'patientName',
-      key: 'patientName',
-      sorter: (a: any, b: any) => a.patientName.localeCompare(b.patientName),
+      title: "Industry Benchmark ($)",
+      dataIndex: "industryBenchmark",
+      key: "industryBenchmark",
+      render: (val: number) => `$${val.toFixed(2)}`,
+      sorter: (a: any, b: any) => a.industryBenchmark - b.industryBenchmark,
     },
     {
-      title: 'Provider',
-      dataIndex: 'provider',
-      key: 'provider',
+      title: "Medicare Fee Schedule ($)",
+      dataIndex: "medicareFeeSchedule",
+      key: "medicareFeeSchedule",
+      render: (val: number) => `$${val.toFixed(2)}`,
+      sorter: (a: any, b: any) => a.medicareFeeSchedule - b.medicareFeeSchedule,
     },
     {
-      title: 'Payer',
-      dataIndex: 'payer',
-      key: 'payer',
-      filters: [
-        { text: 'Medicare', value: 'Medicare' },
-        { text: 'Blue Cross', value: 'Blue Cross' },
-        { text: 'Aetna', value: 'Aetna' },
-        { text: 'Medicaid', value: 'Medicaid' },
-      ],
-      onFilter: (value: any, record: any) => record.payer === value,
+      title: "Collectable ($)",
+      dataIndex: "collectable",
+      key: "collectable",
+      render: (val: number) => `$${val.toFixed(2)}`,
+      sorter: (a: any, b: any) => a.collectable - b.collectable,
     },
     {
-      title: 'Claim Amount',
-      dataIndex: 'claimAmount',
-      key: 'claimAmount',
-      render: (amount: number) => `$${amount.toLocaleString()}`,
-      sorter: (a: any, b: any) => a.claimAmount - b.claimAmount,
-    },
-    {
-      title: 'Reimbursed',
-      dataIndex: 'reimbursedAmount',
-      key: 'reimbursedAmount',
-      render: (amount: number) => `$${amount.toLocaleString()}`,
-      sorter: (a: any, b: any) => a.reimbursedAmount - b.reimbursedAmount,
-    },
-    {
-      title: 'Status',
-      dataIndex: 'status',
-      key: 'status',
+      title: "Status",
+      dataIndex: "statusLabel",
+      key: "statusLabel",
       render: (status: string) => {
-        const colors = {
-          Paid: 'success',
-          Pending: 'warning',
-          Denied: 'error',
+        const colorMap: Record<string, string> = {
+          Good: "success",
+          Average: "warning",
+          Bad: "error",
+          "-": "default",
         };
-        return <Tag color={colors[status as keyof typeof colors]}>{status}</Tag>;
+        return <Tag color={colorMap[status]}>{status}</Tag>;
       },
       filters: [
-        { text: 'Paid', value: 'Paid' },
-        { text: 'Pending', value: 'Pending' },
-        { text: 'Denied', value: 'Denied' },
+        { text: "Good", value: "Good" },
+        { text: "Average", value: "Average" },
+        { text: "Bad", value: "Bad" },
       ],
-      onFilter: (value: any, record: any) => record.status === value,
-    },
-    {
-      title: 'Days to Pay',
-      dataIndex: 'daysToPay',
-      key: 'daysToPay',
-      render: (days: number | null) => days ? `${days} days` : '-',
-      sorter: (a: any, b: any) => (a.daysToPay || 0) - (b.daysToPay || 0),
+      onFilter: (value: any, record: TableRecord) =>
+        record.statusLabel === value,
     },
   ];
 
+  /** ------------------ SUMMARY STATS ------------------ **/
+  const totalClaims = data.length;
+  const totalReimbursed = data
+    .filter((i) => i.status === 0)
+    .reduce((acc, cur) => acc + (cur.collectable || 0), 0);
+  const reimbursementRate =
+    totalClaims > 0
+      ? ((data.filter((i) => i.status === 0).length / totalClaims) * 100).toFixed(1)
+      : "0";
+
+  /** ------------------ RENDER ------------------ **/
   return (
-    <div className="space-y-6">
+    <div style={{ padding: "24px" }}>
       {/* Summary Cards */}
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-primary/5 to-primary/10 border border-primary/20">
+          <Card>
             <Statistic
               title="Total Claims"
-              value={1247}
-              prefix={<DollarOutlined />}
-              valueStyle={{ color: '#1E90FF' }}
+              value={totalClaims}
+              prefix={<FileTextOutlined />}
+              valueStyle={{ color: "#1E90FF" }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-success/5 to-success/10 border border-success/20">
+          <Card>
             <Statistic
               title="Total Reimbursed"
-              value={2890000}
+              value={totalReimbursed}
               prefix={<CheckCircleOutlined />}
-              valueStyle={{ color: '#32CD32' }}
-              formatter={(value) => `$${value?.toLocaleString()}`}
+              valueStyle={{ color: "#32CD32" }}
+              formatter={(val) => `$${Number(val).toLocaleString()}`}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-accent/5 to-accent/10 border border-accent/20">
+          <Card>
             <Statistic
               title="Avg Processing Time"
               value={16.8}
               suffix="days"
               prefix={<ClockCircleOutlined />}
-              valueStyle={{ color: '#00CED1' }}
+              valueStyle={{ color: "#00CED1" }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
-          <Card className="text-center bg-gradient-to-br from-warning/5 to-warning/10 border border-warning/20">
+          <Card>
             <Statistic
               title="Reimbursement Rate"
-              value={89.2}
+              value={reimbursementRate}
               suffix="%"
               prefix={<ExclamationCircleOutlined />}
-              valueStyle={{ color: '#FF6347' }}
+              valueStyle={{ color: "#FF6347" }}
             />
           </Card>
         </Col>
       </Row>
 
-      {/* Charts */}
-      {/* <Row gutter={[16, 16]}>
-        <Col xs={24} lg={16}>
-          <Card title="Monthly Reimbursement Trend">
-            <Area
-              data={monthlyTrend.flatMap(item => [
-                { month: item.month, type: 'Submitted', value: item.submitted },
-                { month: item.month, type: 'Reimbursed', value: item.reimbursed },
-              ])}
-              xField="month"
-              yField="value"
-              seriesField="type"
+      {/* Table */}
+      <Card
+        title={
+          <>
+            Reimbursement Summary —{" "}
+            <span style={{ color: "#1890ff" }}>{selectedOrg?.name}</span>
+          </>
+        }
+        style={{ marginTop: 20 }}
+      >
+        <Spin spinning={loading} tip="Loading reimbursement summary...">
+          {data.length > 0 ? (
+            <Table
+              columns={columns}
+              dataSource={data}
+              rowKey={(record) => record.hcpcsCode}
+              bordered
+              pagination={{
+                pageSize: 10,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total, range) =>
+                  `${range[0]}-${range[1]} of ${total} records`,
+              }}
+              scroll={{ x: 800 }}
             />
-          </Card>
-        </Col>
-        <Col xs={24} lg={8}>
-          <Card title="Payer Performance">
-            <div className="space-y-4">
-              {payerPerformance.map((payer, index) => (
-                <div key={index} className="border-b pb-3 last:border-b-0">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="font-medium">{payer.payer}</span>
-                    <span className="text-success">{payer.reimbursementRate}%</span>
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    Avg. processing: {payer.avgDays} days
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </Col>
-      </Row> */}
-
-      {/* Filters and Table */}
-      <Card>
-        <div className="mb-4">
-          <Row gutter={16}>
-            <Col xs={24} sm={8}>
-              <RangePicker className="w-full" />
-            </Col>
-            <Col xs={24} sm={8}>
-              <Select
-                placeholder="Filter by Payer"
-                className="w-full"
-                allowClear
-              >
-                <Option value="medicare">Medicare</Option>
-                <Option value="bluecross">Blue Cross</Option>
-                <Option value="aetna">Aetna</Option>
-                <Option value="medicaid">Medicaid</Option>
-              </Select>
-            </Col>
-            <Col xs={24} sm={8}>
-              <Select
-                placeholder="Filter by Status"
-                className="w-full"
-                allowClear
-              >
-                <Option value="paid">Paid</Option>
-                <Option value="pending">Pending</Option>
-                <Option value="denied">Denied</Option>
-              </Select>
-            </Col>
-          </Row>
-        </div>
-
-        <Table
-          columns={columns}
-          dataSource={reimbursementData}
-          pagination={{
-            pageSize: 10,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} claims`,
-          }}
-          scroll={{ x: 1200 }}
-        />
+          ) : (
+            !loading && <Empty description="No reimbursement data found." />
+          )}
+        </Spin>
       </Card>
     </div>
   );

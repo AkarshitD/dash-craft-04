@@ -1,149 +1,155 @@
-import { BodyData, QueryParams } from "@/types";
-import { message } from "antd";
-import axios, { AxiosRequestConfig, Method } from "axios";
-import config from "../config";
-import { clearStorage, getLocalStorage, getLocalStorageToken, setLocalStorage } from "../utils/common";
-import { useNavigate } from "react-router-dom";
-interface APIRequestParams {
-    method: Method,
-    url: string,
-    baseURL?: string,
-    queryParams?: QueryParams,
-    bodyData?: BodyData,
-    token?: string,
-    formHeaders?: QueryParams
+import config from "@/config";
+import base from "@/lib/base-axios";
+import { clearStorage, getLocalStorage, setLocalStorage } from "@/utils/common";
+import type { AxiosRequestConfig, AxiosResponse, AxiosProgressEvent } from "axios";
+import axios from "axios";
+import { message } from "antd"; // ✅ If you're using Ant Design notifications
+
+interface FetchAPIParams {
+  method?: AxiosRequestConfig["method"];
+  url: string;
+  queryParams?: Record<string, any>;
+  bodyData?: Record<string, any> | FormData;
+  headers?: Record<string, string>;
+  responseType?: AxiosRequestConfig["responseType"];
+  onUploadProgress?: (event: AxiosProgressEvent) => void;
 }
 
-const APIrequest = async ({
-    method,
-    url,
-    baseURL,
-    queryParams,
-    bodyData,
-    token,
-    // formHeaders
-}: APIRequestParams) => {
+async function APIrequest<T = any>({
+  method = "GET",
+  url,
+  queryParams,
+  bodyData,
+  headers = {},
+  responseType = "json",
+  onUploadProgress,
+}: FetchAPIParams): Promise<T | null> {
+  try {
+    // 🚨 Skip token check for auth endpoints
+    const isAuthEndpoint = url.includes("login") || url.includes("refresh-token");
 
-    try {
-        const apiToken = (token === '' || !token) ? getLocalStorageToken() : token
+    if (!isAuthEndpoint) {
+      const accessToken = getLocalStorage("accessToken");
+      const refreshToken = getLocalStorage("refreshToken");
 
-        const axiosConfig: AxiosRequestConfig = {
-            method: method || "GET",
-            baseURL: config.API_BASE_URL,
-            headers: {
-                "content-type": "application/json"
-            },
-        };
-
-        // if (formHeaders) {
-        //     axiosConfig.headers = { ...formHeaders }
-        // }
-
-        if (baseURL) {
-            axiosConfig.baseURL = baseURL;
-        }
-
-        if (url) {
-            axiosConfig.url = url;
-        }
-
-        if (queryParams) {
-            const queryParamsPayload: any = {};
-            for (const key in queryParams) {
-                if (Object.hasOwnProperty.call(queryParams, key)) {
-                    let element: any = queryParams[key];
-                    // if (typeof element === "string") {
-                    //     element = element.trim();
-                    // }
-                    // if (!["", null, undefined, NaN].includes(element)) {
-                        queryParamsPayload[key] = element;
-                    // }
-                }
-            }
-            axiosConfig.params = queryParamsPayload;
-        }
-
-        if (bodyData) {
-            if (bodyData instanceof FormData) {
-                axiosConfig.headers = {
-                    ...axiosConfig.headers,
-                    "Content-Type": "multipart/form-data"
-                };
-                axiosConfig.data = bodyData;
-            }
-            else {
-                const bodyPayload: any = {};
-                for (const key in bodyData) {
-                    if (Object.hasOwnProperty.call(bodyData, key)) {
-                        let element: any = bodyData[key];
-                        if (typeof element === "string") {
-                            element = element.trim();
-                        }
-                        if (![null, undefined, NaN].includes(element)) {
-                            bodyPayload[key] = element;
-                        }
-                    }
-                }
-                axiosConfig.data = bodyPayload;
-            }
-        }
-
-        if (apiToken) {
-            axiosConfig.headers = {
-                ...axiosConfig.headers,
-                authorization: `Bearer ${apiToken}`,
-            };
-        }
-
-        const res = await axios(axiosConfig);
-        return res.data;
-    }
-    catch (error: any) {
-        const refreshToken = getLocalStorage("refresh"); // Get refresh token from storage
-        if (error?.response?.status === 401 && refreshToken) {
-            try {
-                clearStorage()
-                window.location.href = 'http://localhost:5173/';
-                // const refreshResponse = await axios.post(`${config.API_BASE_URL}/auth/refresh/`, {
-                //     refreshToken,
-                // });
-
-                // const newAccessToken = refreshResponse?.data?.accessToken;
-                // if (newAccessToken) {
-                //     setLocalStorage("access", newAccessToken);
-
-                //     const retryConfig = {
-                //         ...error.config,
-                //         headers: {
-                //             ...error.config.headers,
-                //             authorization: `Bearer ${newAccessToken}`,
-                //         },
-                //     };
-                //     const retryResponse = await axios(retryConfig);
-                //     return retryResponse.data;
-                // } else {
-                //     message.error("Failed to refresh token. Please log in again.");
-                //     return null;
-                // }
-            } catch (refreshError) {
-                clearStorage()
-                message.error("Session expired. Please log in again.");
-                return null;
-            }
-        }
-
-        if (error?.response?.message)
-            message.error(error?.response?.message)
-
-        if (error?.response?.status === 400)
-            message.error(error?.response?.message)
-
-        if (error?.response?.status === 500)
-            message.error("Internal server error")
-        // else
-        //     message.error("something went wrong")
+      if (!accessToken || !refreshToken) {
+        console.warn("Missing tokens — redirecting to login");
+        clearStorage();
+        window.location.href = "/login";
         return null;
+      }
+
+      headers = {
+        ...headers,
+        Authorization: `Bearer ${accessToken}`,
+      };
     }
+
+    const configObj: AxiosRequestConfig = {
+      method,
+      url,
+      responseType,
+      headers,
+      onUploadProgress, // ✅ progress support
+    };
+
+    // ✅ Add query params
+    if (queryParams) {
+      const params: Record<string, any> = {};
+      Object.entries(queryParams).forEach(([key, value]) => {
+        if (value !== null && value !== undefined && value !== "") {
+          params[key] = value;
+        }
+      });
+      configObj.params = params;
+    }
+
+    // ✅ Add body data
+    if (bodyData) {
+      if (bodyData instanceof FormData) {
+        configObj.headers = {
+          ...configObj.headers,
+          "Content-Type": "multipart/form-data",
+        };
+        configObj.data = bodyData;
+      } else {
+        const payload: Record<string, any> = {};
+        Object.entries(bodyData).forEach(([key, value]) => {
+          if (typeof value === "string") value = value.trim();
+          if (value !== null && value !== undefined && value !== "") {
+            payload[key] = value;
+          }
+        });
+        configObj.data = payload;
+      }
+    }
+
+    // ✅ Send request
+    const response: AxiosResponse<T> = await base.request<T>(configObj);
+    return response.data;
+
+  } catch (error: any) {
+    const status = error?.response?.status;
+    console.error("API Error:", status || error);
+
+    // 🔐 Handle unauthorized access
+    if (status === 401) {
+      console.warn("Unauthorized (401): redirecting to login...");
+      clearStorage();
+      window.location.href = "/login";
+      return null;
+    }
+
+    // ❗ Handle internal server errors (500)
+    if (status === 500) {
+      message.error("Internal Server Error. Please try again later."); // ✅ show friendly message
+      return null;
+    }
+
+    // 🔄 Try refreshing token if possible (for other errors)
+    try {
+      const refreshToken = getLocalStorage("refreshToken");
+      const accessToken = getLocalStorage("accessToken");
+
+      if (!refreshToken) {
+        console.warn("No refresh token found: redirecting to login...");
+        clearStorage();
+        window.location.href = "/login";
+        return null;
+      }
+
+      console.log("Attempting token refresh...");
+
+      const refreshResponse = await axios.post(
+        `${config.API_BASE_URL}/api/Auth/refresh-token`,
+        { refreshToken, accessToken },
+        { headers: { "Content-Type": "application/json" } }
+      );
+
+      const newAccessToken = (refreshResponse.data as any)?.access;
+      const newRefreshToken = (refreshResponse.data as any)?.refresh;
+
+      if (newAccessToken) setLocalStorage("accessToken", newAccessToken);
+      if (newRefreshToken) setLocalStorage("refreshToken", newRefreshToken);
+
+      if (!newAccessToken) {
+        console.warn("No new access token returned: redirecting to login...");
+        clearStorage();
+        window.location.href = "/login";
+        return null;
+      }
+
+      console.log("Token refreshed successfully.");
+      // ❗ Optional: retry original request here
+
+    } catch (err) {
+      console.error("Token refresh failed:", err);
+      clearStorage();
+      window.location.href = "/login";
+    }
+
+    return null;
+  }
 }
 
-export default APIrequest
+export default APIrequest;

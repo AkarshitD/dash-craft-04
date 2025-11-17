@@ -18,7 +18,7 @@ const Register = () => {
   useEffect(() => {
     const fetchOrganizations = async () => {
       try {
-        const res = await organization.ORGANIZATION();
+        const res = await organization.Organization();
         if (res?.status === 200) {
           setOrganizations(res.data.data || []);
         } else {

@@ -1,196 +1,237 @@
-import { Modal, Form, Select, Button, Typography, Row, Col, Upload, message } from 'antd';
-import { BankOutlined, FileTextOutlined, UploadOutlined, InboxOutlined } from '@ant-design/icons';
-import { useRole } from '@/contexts/RoleContext';
+import { useState } from 'react';
+import {
+  Card,
+  Upload,
+  Button,
+  Row,
+  Col,
+  Alert,
+  Tabs,
+  Modal,
+  Form,
+  Input,
+  Select,
+  message,
+} from 'antd';
+import FileUploadServices from '@/services/common/file-upload/index.service';
+import {
+  CloudUploadOutlined,
+  UploadOutlined,
+  ExclamationCircleOutlined,
+} from '@ant-design/icons';
 
-const { Title, Text } = Typography;
-const { Option } = Select;
+const { Dragger } = Upload;
+const { TabPane } = Tabs;
 
-interface FileUploadModalProps {
-  visible: boolean;
-  onClose: () => void;
-  onSubmit: (values: any) => void;
-}
+const ACCEPTED_EXT = ['.xlsx', '.xls', '.csv'];
+const ACCEPTED_MIME = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+];
+const MAX_SIZE_MB = 1024 * 5; // 5 GB
 
-const FileUploadModal = ({ visible, onClose, onSubmit }: FileUploadModalProps) => {
-  const [form] = Form.useForm();
-  const { currentUser } = useRole();
+const UploadFiles = ({
+  hasUploadPermission = () => true,
+}: {
+  hasUploadPermission?: () => boolean;
+}) => {
+  const [isUploading, setIsUploading] = useState(false);
+  const [isUploadModalVisible, setIsUploadModalVisible] = useState(false);
+  const [uploadConfig, setUploadConfig] = useState<any>(null);
 
-  const organizations = [
-    'Health Corp',
-    'MedCenter', 
-    'Regional Hospital',
-    'City Clinic',
-    'Metro Medical'
-  ];
-
-  const fileTypes = [
-    { value: '835', label: '835 - Electronic Remittance Advice', description: 'Payment and remittance advice from payers' },
-    { value: '837', label: '837 - Healthcare Claim', description: 'Professional healthcare claim transactions' }
-  ];
-
-  const handleSubmit = (values: any) => {
-    if (!values.files || values.files.length === 0) {
-      message.error('Please select at least one file to upload');
-      return;
+  const validateFile = (file: File) => {
+    const sizeMB = file.size / (1024 * 1024);
+    if (sizeMB > MAX_SIZE_MB) {
+      message.error(`File too large. Max ${MAX_SIZE_MB} MB.`);
+      return false;
     }
-    
-    message.success('Files uploaded successfully!');
-    onSubmit(values);
-    form.resetFields();
-    onClose();
+    const typeOk =
+      ACCEPTED_MIME.includes(file.type) ||
+      ACCEPTED_EXT.some((ext) => file.name.toLowerCase().endsWith(ext));
+    if (!typeOk) {
+      message.error(`Unsupported file type. Allowed: ${ACCEPTED_EXT.join(', ')}`);
+      return false;
+    }
+    if (!uploadConfig?.tableName) {
+      message.warning('Please configure a table name before uploading.');
+      return false;
+    }
+    return true;
   };
 
-  const uploadProps = {
+  const handleUploadConfiguration = (values: any) => {
+    setUploadConfig(values);
+    setIsUploadModalVisible(false);
+  };
+
+  const uploadProps: any = {
     name: 'file',
     multiple: true,
-    beforeUpload: () => false, // Prevent auto upload
-    onChange: (info: any) => {
-      const fileList = info.fileList.map((file: any) => ({
-        ...file,
-        status: 'done',
-      }));
-      form.setFieldsValue({ files: fileList });
+    accept: ACCEPTED_EXT.join(','),
+    beforeUpload: (file: File) => {
+      if (!uploadConfig) {
+        setIsUploadModalVisible(true);
+        return Upload.LIST_IGNORE;
+      }
+      if (!validateFile(file)) return Upload.LIST_IGNORE;
+      if (isUploading) {
+        message.info('Another upload is in progress. Please wait.');
+        return Upload.LIST_IGNORE;
+      }
+      return true;
+    },
+    customRequest: async (options: any) => {
+      const { file, onSuccess, onError } = options;
+      try {
+        setIsUploading(true);
+
+        const form = new FormData();
+        form.append('File', file as File);
+        form.append('FileName', uploadConfig?.tableName || (file as File).name);
+
+        const res = await FileUploadServices.UploadFiles({
+          bodyData: form,
+        });
+
+        setIsUploading(false);
+
+        const uploadedFileName = res?.data?.fileName;
+        const uploadedTableName = res?.data?.tableName;
+
+        setUploadConfig((prev: any) => ({
+          ...prev,
+          tableName: uploadedTableName || prev?.tableName,
+          fileName: uploadedFileName,
+        }));
+
+        const successMsg =
+          res?.message ||
+          `✅ File "${uploadedFileName}" uploaded successfully to "${uploadedTableName}"`;
+        message.success(successMsg);
+
+        onSuccess?.(res);
+      } catch (err: any) {
+        setIsUploading(false);
+        message.error(typeof err === 'string' ? err : err?.message || 'Upload failed');
+        onError?.(err);
+      }
     },
   };
 
-  return (
-    <Modal
-      title="File Upload Configuration"
-      open={visible}
-      onCancel={() => {
-        form.resetFields();
-        onClose();
-      }}
-      footer={null}
-      width={600}
-      className="top-6"
-    >
-      <div className="p-4">
-        <div className="mb-6 p-4 bg-gradient-to-r from-primary/5 to-accent/5 rounded-lg border border-primary/10">
-          <Title level={4} className="mb-2 text-primary">Upload Requirements</Title>
-          <Text type="secondary">
-            Please select the organization and file type before uploading. 
-            This helps us properly categorize and process your healthcare data files.
-          </Text>
+  if (!hasUploadPermission()) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="text-center">
+          <ExclamationCircleOutlined className="text-6xl text-muted-foreground mb-4" />
+          <h3 className="text-xl font-semibold text-foreground mb-2">Access Restricted</h3>
+          <p className="text-muted-foreground">
+            You don't have permission to access the file upload section. Please contact your
+            administrator.
+          </p>
         </div>
+      </div>
+    );
+  }
 
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSubmit}
-          initialValues={{
-            organization: currentUser.organization
-          }}
-        >
+  return (
+    <div className="space-y-6">
+      <Alert
+        message="Excel/CSV Upload"
+        description={`Supported formats: ${ACCEPTED_EXT.join(', ')}. Max size: ${MAX_SIZE_MB}MB.`}
+        type="info"
+        showIcon
+        closable
+      />
+
+      <Tabs defaultActiveKey="upload">
+        <TabPane tab="Upload Files" key="upload">
           <Row gutter={[16, 16]}>
             <Col xs={24} lg={12}>
-              <Form.Item
-                name="organization"
-                label="Organization"
-                rules={[{ required: true, message: 'Please select an organization!' }]}
-              >
-                <Select
-                  placeholder="Select organization"
-                  size="large"
-                  suffixIcon={<BankOutlined />}
-                  showSearch
-                  filterOption={(input, option) =>
-                    option?.children?.toString().toLowerCase().includes(input.toLowerCase())
-                  }
-                >
-                  {organizations.map(org => (
-                    <Option key={org} value={org}>{org}</Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
+              <Card title="Upload New Files">
+                <Dragger {...uploadProps}>
+                  <p className="ant-upload-drag-icon">
+                    <CloudUploadOutlined className="text-4xl text-primary" />
+                  </p>
+                  <p className="ant-upload-text">Click or drag Excel/CSV files here</p>
+                  <p className="ant-upload-hint">
+                    Configuration required before upload (table name).
+                  </p>
+                </Dragger>
 
-            <Col xs={24} lg={12}>
-              <Form.Item
-                name="fileType"
-                label="File Type"
-                rules={[{ required: true, message: 'Please select a file type!' }]}
-              >
-                <Select
-                  placeholder="Select file type"
-                  size="large"
-                  suffixIcon={<FileTextOutlined />}
-                  showSearch
-                  filterOption={(input, option) =>
-                    option?.children?.toString().toLowerCase().includes(input.toLowerCase())
-                  }
-                >
-                  {fileTypes.map(type => (
-                    <Option key={type.value} value={type.value}>
-                      {type.label}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
+                <div className="space-y-2 mt-3">
+                  <Button
+                    type="primary"
+                    icon={<UploadOutlined />}
+                    className="w-full"
+                    disabled={isUploading}
+                    onClick={() => setIsUploadModalVisible(true)}
+                  >
+                    Configure & Upload Files
+                  </Button>
+                  {uploadConfig && (
+                    <div className="text-sm text-muted-foreground text-center">
+                      Target table: <b>{uploadConfig.tableName}</b>
+                      {uploadConfig.fileName && (
+                        <>
+                          <br />✅ Last uploaded: <b>{uploadConfig.fileName}</b>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Card>
             </Col>
           </Row>
+        </TabPane>
+      </Tabs>
 
-          <Form.Item
-            name="files"
-            label="Select Files"
-            rules={[{ required: true, message: 'Please select files to upload!' }]}
-            className="mt-4"
-          >
-            <Upload.Dragger {...uploadProps}>
-              <p className="ant-upload-drag-icon">
-                <InboxOutlined className="text-4xl text-primary" />
-              </p>
-              <p className="ant-upload-text">
-                Click or drag files to this area to upload
-              </p>
-              <p className="ant-upload-hint">
-                Support for 835 (Remittance) and 837 (Claims) file formats. 
-                Maximum file size: 50MB per file.
-              </p>
-            </Upload.Dragger>
-          </Form.Item>
-
-          <div className="mt-4">
-            <Title level={5} className="mb-3">File Type Descriptions</Title>
-            <div className="space-y-3">
-              {fileTypes.map(type => (
-                <div key={type.value} className="p-3 bg-muted/50 rounded-lg border border-border/50">
-                  <div className="flex items-center space-x-2 mb-1">
-                    <FileTextOutlined className="text-primary" />
-                    <Text strong className="text-foreground">{type.label}</Text>
-                  </div>
-                  <Text type="secondary" className="text-sm">{type.description}</Text>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <Form.Item className="mb-0 mt-6">
-            <div className="flex justify-end space-x-3">
-              <Button 
-                onClick={() => {
-                  form.resetFields();
-                  onClose();
-                }}
-                size="large"
-              >
-                Cancel
-              </Button>
-              <Button 
-                type="primary" 
-                htmlType="submit"
-                icon={<UploadOutlined />}
-                size="large"
-                className="bg-primary hover:bg-primary-dark"
-              >
-                Continue Upload
-              </Button>
-            </div>
-          </Form.Item>
-        </Form>
-      </div>
-    </Modal>
+      <Modal
+        open={isUploadModalVisible}
+        onCancel={() => setIsUploadModalVisible(false)}
+        onOk={() =>
+          (document.getElementById('upload-config-submit') as HTMLButtonElement)?.click()
+        }
+        title="Upload Configuration"
+      >
+        <ConfigForm defaultValues={uploadConfig} onSubmit={handleUploadConfiguration} />
+      </Modal>
+    </div>
   );
 };
 
-export default FileUploadModal;
+const ConfigForm = ({
+  defaultValues,
+  onSubmit,
+}: {
+  defaultValues?: any;
+  onSubmit: (v: any) => void;
+}) => {
+  const [form] = Form.useForm();
+  return (
+    <Form form={form} layout="vertical" onFinish={onSubmit} initialValues={defaultValues}>
+      <Form.Item
+        name="tableName"
+        label="Target Table Name"
+        rules={[{ required: true, message: 'Table name is required' }]}
+      >
+        <Input placeholder="e.g., claims_837_stage" />
+      </Form.Item>
+      <Form.Item name="organization" label="Organization">
+        <Input placeholder="e.g., SSB-IDS" />
+      </Form.Item>
+      <Form.Item name="fileType" label="File Type">
+        <Select
+          allowClear
+          options={[
+            { value: '835', label: '835 (Remittance)' },
+            { value: '837', label: '837 (Claims)' },
+          ]}
+        />
+      </Form.Item>
+      <button id="upload-config-submit" type="submit" style={{ display: 'none' }} />
+    </Form>
+  );
+};
+
+export default UploadFiles;

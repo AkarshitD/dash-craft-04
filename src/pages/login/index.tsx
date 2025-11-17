@@ -18,19 +18,22 @@ const Login = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
 
-    const onFinish = async (values: { email: string; password: string }) => {
+  const onFinish = async (values: { email: string; password: string }) => {
     setLoading(true);
-    const res = await AuthServices.Login({bodyData:values})
+    const res = await AuthServices.Login({ bodyData: values })
     console.log(res)
-    if(res?.status==200){
-    setLocalStorage('accessToken',res?.data?.tokens?.accessToken)
-    setLocalStorage('refreshToken',res?.data?.tokens?.refreshToken)
-    dispatch(login(res?.data?.user))
-    navigate('/')
-      message.success(res?.message)
+    if (res?.status == 200) {
+      setLocalStorage('accessToken', res?.data?.tokens?.accessToken)
+      setLocalStorage('refreshToken', res?.data?.tokens?.refreshToken)
+      dispatch(login(res?.data?.user))
+      console.log("user in login:", res?.data?.user)
+      setCurrentUser(res?.data?.user)
+      navigate('/organization-selection')
+      // message.success(res?.message)
     }
-    if(res?.status==400){
-     message.error(res?.message)
+    if (res?.status == 400 || res?.status == 404 || res?.status == 401) {
+      message.error(res?.message)
+      setLoading(false);
     }
   };
   return (
@@ -56,63 +59,62 @@ const Login = () => {
             type="info"
             className="mb-6"
           /> */}
-        <Form
-          form={form}
-          name="login"
-          onFinish={onFinish}
-          layout="vertical"
-          size="large"
-        >
-          <Form.Item
-            name="email"
-            label="Email Address"
-            rules={[
-              { required: true, message: 'Please input your email!' },
-              { type: 'email', message: 'Please enter a valid email!' }
-            ]}
+          <Form
+            form={form}
+            name="login"
+            onFinish={onFinish}
+            layout="vertical"
+            size="large"
           >
-            <Input 
-              prefix={<UserOutlined />} 
-              placeholder="Enter your email"
-            />
-          </Form.Item>
-
-          <Form.Item
-            name="password"
-            label="Password"
-            rules={[{ required: true, message: 'Please input your password!' }]}
-          >
-            <Input.Password
-              prefix={<LockOutlined />}
-              placeholder="Enter your password"
-              iconRender={(visible) => (visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />)}
-            />
-          </Form.Item>
-          <Form.Item>
-            <Button 
-              type="primary" 
-              htmlType="submit" 
-              className="w-full bg-primary hover:bg-primary-dark"
-              size="large"
-              loading={loading}
+            <Form.Item
+              name="email"
+              label="Email Address"
+              rules={[
+                { required: true, message: 'Please input your email!' },
+                { type: 'email', message: 'Please enter a valid email!' }
+              ]}
             >
-              Sign In
-            </Button>
-          </Form.Item>
-        </Form>
-        <Divider />
-        <div className="text-center space-y-3">
-          <div>
-            <Link to="/forgot-password" className="text-primary hover:text-primary-dark">
-              Forgot your password?
-            </Link>
-          </div>
-          <div>
-            <Text type="secondary">Don't have an account? </Text>
-            <Link to="/register" className="text-primary hover:text-primary-dark font-medium">
-              Sign up here
-            </Link>
-          </div>
+              <Input
+                prefix={<UserOutlined />}
+                placeholder="Enter your email"
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="password"
+              label="Password"
+              rules={[{ required: true, message: 'Please input your password!' }]}
+            >
+              <Input.Password
+                prefix={<LockOutlined />}
+                placeholder="Enter your password"
+                iconRender={(visible) => (visible ? <EyeTwoTone /> : <EyeInvisibleOutlined />)}
+              />
+            </Form.Item>
+            <Form.Item>
+              <Button
+                type="primary"
+                htmlType="submit"
+                className="w-full bg-primary hover:bg-primary-dark"
+                size="large"
+                loading={loading}
+              >
+                Sign In
+              </Button>
+            </Form.Item>
+          </Form>
+          <Divider />
+          <div className="text-center space-y-3">
+            <div>
+              <Link
+                to="/forgot-password"
+                onClick={() => console.log("Navigating to Forgot Password")}
+              >
+                Forgot your password?
+              </Link>
+
+            </div>
+
           </div>
         </Card>
       </div>

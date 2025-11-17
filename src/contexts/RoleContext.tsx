@@ -1,19 +1,26 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+// 📌 RoleContext.tsx
+import { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
-export type UserRole = 'SuperAdmin' | 'Admin' | 'User';
+export type UserRole = 'Super Admin' | 'Admin' | 'User';
 
 export interface User {
   id: string;
-  name: string;
+  firstName: string;
+  lastName: string;
   email: string;
+  name: string;
   role: UserRole;
   organization?: string;
-  hasUploadAccess?: boolean;
+  isUploadAllowed?: boolean;
+  avatarUrl?: string;
+  phoneNumber?: string;
 }
 
 interface RoleContextType {
-  currentUser: User;
+  currentUser?: User;
   setCurrentUser: (user: User) => void;
+  updateCurrentUser: (updated: Partial<User>) => void;
   hasUploadPermission: () => boolean;
   canSeeAdminPanel: () => boolean;
   canSeeSuperAdminPanel: () => boolean;
@@ -24,67 +31,55 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 export const useRole = () => {
   const context = useContext(RoleContext);
   if (!context) {
-    throw new Error('useRole must be used within a RoleProvider');
+    throw new Error("useRole must be used within a RoleProvider");
   }
   return context;
 };
 
-interface RoleProviderProps {
-  children: ReactNode;
-}
+export const RoleProvider = ({ children }: { children: ReactNode }) => {
+  const navigate = useNavigate();
 
-export const RoleProvider = ({ children }: RoleProviderProps) => {
-  // Mock users for testing
-  const mockUsers = [
-    {
-      id: 'super-1',
-      name: 'Super Administrator',
-      email: 'superadmin@test.com',
-      role: 'SuperAdmin' as UserRole,
-      organization: 'System Administration',
-      hasUploadAccess: true,
-    },
-    {
-      id: 'admin-1', 
-      name: 'Healthcare Admin',
-      email: 'admin@test.com',
-      role: 'Admin' as UserRole,
-      organization: 'Health Corp',
-      hasUploadAccess: true,
-    },
-    {
-      id: 'user-1',
-      name: 'Dr. Sarah Johnson',
-      email: 'user@test.com', 
-      role: 'User' as UserRole,
-      organization: 'Health Corp',
-      hasUploadAccess: true,
-    },
-  ];
+  const [currentUser, setCurrentUserState] = useState<User | undefined>(() => {
+    const storedUser = localStorage.getItem("currentUser");
+    return storedUser ? JSON.parse(storedUser) : undefined;
+  });
 
-  // Default to Admin user for demo - change email to test different roles
-  const [currentUser, setCurrentUser] = useState<User>(mockUsers[1]); // Change index: 0=SuperAdmin, 1=Admin, 2=User
-
-  const hasUploadPermission = () => {
-    if (currentUser.role === 'SuperAdmin' || currentUser.role === 'Admin') {
-      return true;
-    }
-    return currentUser.hasUploadAccess || false;
+  const setCurrentUser = (user: User) => {
+    setCurrentUserState(user);
+    localStorage.setItem("currentUser", JSON.stringify(user));
   };
 
-  const canSeeAdminPanel = () => {
-    return currentUser.role === 'Admin';
+  // 🔥 Partial update for avatar, phone, etc.
+  const updateCurrentUser = (updated: Partial<User>) => {
+    setCurrentUserState(prev => {
+      if (!prev) return prev;
+      const merged = { ...prev, ...updated };
+      localStorage.setItem("currentUser", JSON.stringify(merged));
+      return merged;
+    });
   };
 
-  const canSeeSuperAdminPanel = () => {
-    return currentUser.role === 'SuperAdmin';
-  };
+  useEffect(() => {
+    if (!currentUser) navigate("/login");
+  }, [currentUser]);
+
+  const hasUploadPermission = () =>
+    currentUser?.role === "Super Admin" || currentUser?.isUploadAllowed === true;
+
+  const canSeeAdminPanel = () => currentUser?.role === "Admin";
+  const canSeeSuperAdminPanel = () => currentUser?.role === "Super Admin";
+
+  const getFullName = () =>
+    currentUser ? `${currentUser.firstName} ${currentUser.lastName}` : "";
 
   return (
     <RoleContext.Provider
       value={{
-        currentUser,
+        currentUser: currentUser
+          ? { ...currentUser, name: getFullName() }
+          : undefined,
         setCurrentUser,
+        updateCurrentUser,
         hasUploadPermission,
         canSeeAdminPanel,
         canSeeSuperAdminPanel,

@@ -4,13 +4,30 @@ const ORGANIZATION = defineAPIConfig({
      * Auth endpoints
      */
     GET_ORGANIZATION: {
-        url: "api/Organization/all",
+        url: "api/Organization/all-organizations",
         method: "GET"
     },
-//     REGISTER: {
-//         url: "api/Auth/register/",
-//         method: "POST"
-//     },
+    ADD_ORGANIZATION: {
+        url: "api/Organization/add-Organization",
+        method: "POST"
+    },
+    USER_MAPPING_LIST: {
+        url: "api/Organization/org-user-mapping-list",
+        method: "GET"
+    },
+    ASSIGN_ORGANIZATION: {
+        url: "api/Organization/assign",
+        method: "POST"
+    },
+    UPDATE_ORGANIZATION: ({
+        url: `api/Organization/updatePermission`,
+        method: "PUT"
+    }),
+
+    UPLOAD_ACCESS: ({
+        url: `api/User/upload-access`,
+        method: "PUT"
+    }),
     
 //     FORGOT_PASSWORD: {
 //         url: "auth/api/Auth/forgot-password/",

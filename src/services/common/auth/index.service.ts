@@ -27,8 +27,7 @@ const AuthServices = {
 
      Register: async ({ bodyData }: { bodyData: BodyData }) => {
         try {
-            clearStorage()
-            const payload = {
+         const payload = {
                 ...AUTH.REGISTER,
                 bodyData,
             };
@@ -111,18 +110,19 @@ ChangePassword: async ({ bodyData }: { bodyData: BodyData }) => {
         }
     },
 
-    Logout: async ({ bodyData }: { bodyData: BodyData }) => {
-        try {
-            const payload = {
-                ...AUTH.LOGOUT(),
-                
-            };
-            const res = await APIrequest(payload);
-            return res;
-        } catch (error) {
-            throw error;
-        }
-    },
+  Logout: async ({ bodyData }: { bodyData: BodyData }) => {
+  try {
+    const payload = {
+    ...AUTH.LOGOUT(),
+    bodyData
+    };
+    const res = await APIrequest(payload);
+    return res;
+  } catch (error) {
+    throw error;
+  }
+},
+
 
 
 };

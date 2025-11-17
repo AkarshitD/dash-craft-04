@@ -1,23 +1,58 @@
 import { FILEUPLOAD } from '@/api-endpoints';
 import APIrequest from '@/services/axios';
+import { AxiosProgressEvent } from 'axios';
 
-
-const FileUploadServices = {
-UploadFiles: async ({ bodyData, tableName }: { bodyData: FormData; tableName: string }) => {
-try {
-const base = FILEUPLOAD.UPLOAD_FILE();
-const payload = {
-...base,
-url: `${base.url}?tableName=${encodeURIComponent(tableName)}`,
-bodyData,
-} as any;
-const res = await APIrequest(payload);
-return res;
-} catch (error) {
-console.log(error);
-throw error;
-}
-},
+type UploadArgs = {
+  bodyData: FormData;
+  onUploadProgress?: (event: AxiosProgressEvent) => void;
 };
 
-export default FileUploadServices ;
+const FileUploadServices = {
+  UploadFiles: async ({ bodyData, onUploadProgress }: UploadArgs) => {
+    try {
+      const base = FILEUPLOAD.UPLOAD_FILE();
+
+      const res = await APIrequest({
+        url: base.url,
+        method: base.method || 'POST',
+        bodyData,
+        onUploadProgress, // ✅ Progress now works
+      });
+
+      return res;
+    } catch (error) {
+      console.error('[FileUploadServices.UploadFiles] Error:', error);
+      throw error;
+    }
+  },
+
+      FileHistory: async () => {
+        try {
+            const payload = {
+                ...FILEUPLOAD.GET_HISTORY(),
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+       GetUploadFile: async (jobId: string) => {
+        try {
+            const payload = {
+                ...FILEUPLOAD.GET_UPLOAD_FILE(jobId),
+            };
+            const res = await APIrequest(payload);
+            return res;
+        } catch (error) {
+            throw error;
+        }
+    },
+
+   
+};
+ 
+
+
+
+export default FileUploadServices;

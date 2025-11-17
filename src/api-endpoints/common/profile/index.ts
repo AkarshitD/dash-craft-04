@@ -5,9 +5,9 @@ const PROFILE = defineAPIConfig({
         url: `api/User/get-self-profile`,
         method: "GET"
     }),
-
+    
     UPDATE_PROFILE: ({
-        url: `auth/api/profile/`,
+        url: `/api/User/update-self-profile`,
         method: "PUT"
     }),
 
@@ -21,10 +21,17 @@ const PROFILE = defineAPIConfig({
         method: "DELETE"
     }),
 
-    MAIN_DASHBOARD_DATA: {
-        url: 'auth/api/Admin/GetDashboardData',
+    GET_ALL_USERS: () => ({
+        url: 'api/User/all-users',
         method: "GET"
-    }
+    }),
+
+    GET_USER_BY_CREATOR: () => ({
+        url: 'api/User/by-creator',
+        method: "GET"
+    }),
+    
+
 
 })
 
